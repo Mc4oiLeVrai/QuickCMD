@@ -1,0 +1,29 @@
+# Binaires
+*.exe
+*.apk
+mscorlib.dll
+
+# Build
+bin/
+obj/
+build/
+.gradle/
+.idea/
+*.iml
+local.properties
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Temp
+__pycache__/
+*.pyc
+*.pyo
+Thumbs.db
